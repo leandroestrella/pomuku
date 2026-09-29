@@ -16,10 +16,10 @@ pomuku doesn't contain the apps. it grows them.
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
     P((🫛 pomuku))
-    P --> C[cibetti<br/>the kitchen: pantry,<br/>recipes, shopping]
-    P --> G[georgie<br/>the home library]
-    P --> L[linkulino<br/>shared expenses<br/>and trips]
-    P --> F[flax<br/>job applications]
+    P --> C[🦉 cibetti<br/>the kitchen: pantry,<br/>recipes, shopping]
+    P --> G[📚 georgie<br/>the home library]
+    P --> L[💰 linkulino<br/>shared expenses<br/>and trips]
+    P --> F[🧵 flax<br/>job applications]
     P -.-> N[the next one]
 ```
 
