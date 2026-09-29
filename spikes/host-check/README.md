@@ -104,24 +104,36 @@ then `npm run measure -- probe`: the deep link should now be the page (html, 200
 
 ## results
 
-filled in from the runs, then carried into [architecture](../../docs/architecture.md).
+### 29 september 2026: the host has no node
+
+the app never got deployed. probed from the account (a one-off script run by cron, since the account has no shell) and through the cpanel api:
+
+- **no way to run node apps.** cloudlinux isn't installed (no `cloudlinux-selector`, no `/proc/lve`), so there's no "setup node.js app". cpanel's own application manager is switched off for the account ("You do not have the feature passengerapps"), and neither passenger nor any `ea-nodejs` package is on the server. there's no `node` binary at all. turning any of this on needs the hosting provider: the whm token on hand is refused (403).
+- **no per-account limits either:** no cloudlinux lve, `ulimit -u` 240301, open files 1024, and a 10-cpu, 60 gb server shared by its accounts.
+- **cron every minute works:** a `* * * * *` job ran on the minute. cron jobs run in jailshell with `curl`, `uapi` and `cpapi2` available.
+- **php is there:** php-fpm with opcache, 8.0 by default and 8.1, 8.3 and 8.4 selectable per subdomain (multiphp). sqlite 3.26 through pdo and the sqlite3 extension, memory_limit 256M, max_execution_time 120 s. 1000 inserts in one transaction took 6 ms.
+- **php vs a static file, fresh https connection each time (6 requests each):** static total 0.11–0.23 s, php 0.14–0.28 s, for a script that also created a database and wrote 1000 rows (75 ms of php time).
+
+so the planned backend (hono on cpanel node) can't run here as the host is set up. the choice is between asking the provider to enable node apps (then running the steps above), php on this host, or cloudflare workers.
+
+### table
 
 | question | answer |
 | --- | --- |
-| node apps allowed, how many | |
-| node versions offered | |
-| `node:sqlite` without flags | |
-| memory limit | |
-| process limit | |
-| concurrent requests | |
-| cron every minute | |
-| warm request (ttfb, median) | |
-| static file (ttfb, median) | |
-| cold start (first request after a restart) | |
-| idle process survives | |
-| cron keeps it warm | |
-| under `/api` next to apache's static files | |
-| spa fallback alongside `/api` | |
+| node apps allowed, how many | none: no cloudlinux, application manager off, no node installed |
+| node versions offered | none |
+| `node:sqlite` without flags | n/a (php's pdo sqlite works: sqlite 3.26) |
+| memory limit | no account limit found (php: memory_limit 256M) |
+| process limit | `ulimit -u` 240301; no lve |
+| concurrent requests | n/a |
+| cron every minute | yes |
+| warm request (ttfb, median) | n/a (php: 0.14–0.28 s total with a fresh connection) |
+| static file (ttfb, median) | 0.11–0.23 s total with a fresh connection |
+| cold start (first request after a restart) | n/a |
+| idle process survives | n/a |
+| cron keeps it warm | n/a |
+| under `/api` next to apache's static files | n/a |
+| spa fallback alongside `/api` | n/a |
 
 ## removing it
 
