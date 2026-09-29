@@ -1,6 +1,6 @@
 🇬🇧 [English](README.md) · 🇮🇹 Italiano · 🇪🇸 [Español](README.es.md)
 
-# pomuku
+# 🫛 pomuku
 
 la sorgente comune da cui cresce una famiglia di piccole web app: un unico kit d'interfaccia, accesso, livello dati e backend condivisi, così che ogni app debba solo essere sé stessa.
 
@@ -15,7 +15,7 @@ pomuku non contiene le app. le fa crescere.
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    P((pomuku))
+    P((🫛 pomuku))
     P --> C[cibetti<br/>la cucina: dispensa,<br/>ricette, spesa]
     P --> G[georgie<br/>la biblioteca di casa]
     P --> L[linkulino<br/>spese condivise<br/>e viaggi]
