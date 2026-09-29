@@ -132,7 +132,7 @@ why not one repo for everything: a stranger who wants their own cibetti should b
 
 ## order of work
 
-1. check the host can run it (a throwaway node app on cpanel, measured)
+1. check the host can run it (a throwaway node app on cpanel, measured: [spikes/host-check](../spikes/host-check/))
 2. the server core, the sheet sync and the web packages, tested against the example app
 3. georgie first: the simplest schema, already public, and slow today. run both backends side by side and compare before switching; keep apps script as a fallback for a while
 4. then linkulino, cibetti and flax. cibetti and flax have always been private, so each gets a secret scan of its full history before going public

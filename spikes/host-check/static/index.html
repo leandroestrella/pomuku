@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>pomuku host check</title>
+    <style>
+      :root { color-scheme: light dark; font-family: ui-monospace, monospace; }
+      body { max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+      pre { white-space: pre-wrap; word-break: break-word; }
+    </style>
+  </head>
+  <body>
+    <h1>🫛 pomuku host check</h1>
+    <!-- This page is a static file served by apache; the request below goes to
+         the node app mounted under /api on the same origin, so no cors. -->
+    <p id="summary">asking /api/health…</p>
+    <pre id="answer"></pre>
+    <script>
+      const t0 = performance.now()
+      fetch('/api/health', { cache: 'no-store' })
+        .then(async (res) => {
+          const ms = Math.round(performance.now() - t0)
+          const body = await res.text()
+          document.getElementById('summary').textContent = `/api/health answered ${res.status} in ${ms} ms`
+          try {
+            document.getElementById('answer').textContent = JSON.stringify(JSON.parse(body), null, 2)
+          } catch {
+            document.getElementById('answer').textContent = body
+          }
+        })
+        .catch((error) => {
+          document.getElementById('summary').textContent = `/api/health failed: ${error}`
+        })
+    </script>
+  </body>
+</html>
