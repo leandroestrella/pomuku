@@ -1,0 +1,15 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# environment files (put your own values in .env.local; only the example is committed)
+.env
+.env.*
+!.env.example
+
+# local notes for coding assistants
+CLAUDE.md
+
+.DS_Store
