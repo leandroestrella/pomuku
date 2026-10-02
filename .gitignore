@@ -13,3 +13,6 @@ dist/
 CLAUDE.md
 
 .DS_Store
+
+# wrangler's local state
+.wrangler/

@@ -1,0 +1,176 @@
+/**
+ * Reading and writing a table's rows.
+ *
+ * Every write is one transaction of three statements: the row, its history
+ * entry, and an outbox entry for the sheet push. The second and third only
+ * happen if the first changed a row, so a save that lost a race (someone else
+ * saved the row in between) leaves no trace and is refused as outdated.
+ */
+import type { Database, SqlValue, Statement } from './db/types.js'
+import { actionOf, diffFields, type HistoryEntry } from './history.js'
+import { randomId, uniqueId, validateRow, type FieldError, type InputOf, type RowOf, type Table } from './schema.js'
+import { dbName, encode, fromDb } from './sql.js'
+
+/** An error with the http status it should be answered with. */
+export class ApiError extends Error {
+  status: 400 | 401 | 403 | 404 | 409 | 422 | 503
+  details?: unknown
+  constructor(status: ApiError['status'], message: string, details?: unknown) {
+    super(message)
+    this.status = status
+    this.details = details
+  }
+}
+
+export interface Writer {
+  name: string
+  kind: HistoryEntry['actorKind']
+}
+
+/** A row that changed, for whatever runs after the answer. */
+export interface Change {
+  entity: string
+  id: string
+  op: 'upsert' | 'delete'
+}
+
+export interface StoreContext {
+  db: Database
+  writer: Writer | null
+  now: () => Date
+  /** Filled as writes happen. */
+  changes: Change[]
+}
+
+function invalid(errors: FieldError[]): ApiError {
+  const summary = errors.map((e) => (e.field ? `${e.field} ${e.message}` : e.message)).join('; ')
+  return new ApiError(422, summary, errors)
+}
+
+const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ')
+
+/** The history and outbox entries of a write, each made only if the statement before it changed a row. */
+function trail(entry: HistoryEntry, change: Change): Statement[] {
+  return [
+    {
+      sql: `INSERT INTO history (at, actor, actor_kind, action, entity, entity_id, label, changes)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
+      params: [entry.at, entry.actor, entry.actorKind, entry.action, entry.entity, entry.entityId, entry.label, entry.changes],
+    },
+    {
+      sql: 'INSERT INTO outbox (entity, entity_id, op, at) SELECT ?, ?, ?, ? WHERE changes() > 0',
+      params: [change.entity, change.id, change.op, entry.at],
+    },
+  ]
+}
+
+export function store<T extends Table>(context: StoreContext, table: T) {
+  type Row = RowOf<T>
+  type Input = InputOf<T['columns']>
+  const { db } = context
+  const fields = Object.keys(table.columns)
+
+  function writer(): Writer {
+    if (!context.writer) throw new ApiError(401, 'sign in to change anything')
+    return context.writer
+  }
+
+  function entryFor(id: string, before: Row | null, after: Row | null): HistoryEntry {
+    const who = writer()
+    const shown = (after ?? before) as Record<string, unknown>
+    return {
+      at: context.now().toISOString(),
+      actor: who.name,
+      actorKind: who.kind,
+      action: actionOf(before, after),
+      entity: table.name,
+      entityId: id,
+      label: table.label?.(shown) || id,
+      changes: diffFields(before, after, fields),
+    }
+  }
+
+  async function get(id: string): Promise<Row | null> {
+    const result = await db.query(`SELECT * FROM ${table.name} WHERE id = ?`, [id])
+    return result.rows[0] ? fromDb(table, result.rows[0]) : null
+  }
+
+  async function list(): Promise<Row[]> {
+    const result = await db.query(`SELECT * FROM ${table.name} ORDER BY id`)
+    return result.rows.map((row) => fromDb(table, row))
+  }
+
+  /** Adds a row. `id` is only for tables whose id is given, not minted (a user's email). */
+  async function create(input: unknown, options: { id?: string } = {}): Promise<Row> {
+    writer()
+    const checked = validateRow(table, input)
+    if (!checked.ok) throw invalid(checked.errors)
+    const values = checked.value as Input
+    const taken = async (candidate: string) => (await db.query(`SELECT 1 FROM ${table.name} WHERE id = ?`, [candidate])).rows.length > 0
+
+    let id = options.id
+    if (id === undefined) id = await uniqueId(table.id ? await table.id({ row: values, taken }) : randomId(), taken)
+    else if (await taken(id)) throw new ApiError(409, `${id} already exists`)
+
+    const at = context.now().toISOString()
+    const after = { id, rev: 1, updatedAt: at, ...values } as Row
+    const columns = ['id', ...fields.map(dbName), 'rev', 'updated_at']
+    const params: SqlValue[] = [id, ...fields.map((key) => encode(table.columns[key]!, (values as Record<string, unknown>)[key])), 1, at]
+    const change: Change = { entity: table.name, id, op: 'upsert' }
+    await db.batch([
+      { sql: `INSERT INTO ${table.name} (${columns.join(', ')}) VALUES (${marks(columns.length)})`, params },
+      ...trail({ ...entryFor(id, null, after), at }, change),
+    ])
+    context.changes.push(change)
+    return after
+  }
+
+  /**
+   * Changes the given fields of a row. With `rev`, the save is refused when
+   * the row has been saved since the copy it was made from.
+   */
+  async function update(id: string, input: unknown, rev?: number): Promise<Row> {
+    writer()
+    const checked = validateRow(table, input, { partial: true })
+    if (!checked.ok) throw invalid(checked.errors)
+    const before = await get(id)
+    if (!before) throw new ApiError(404, `no ${table.name} row with id ${id}`)
+    if (rev !== undefined && rev !== before.rev) throw new ApiError(409, 'this row has changed since you opened it', { row: before })
+
+    const patch = checked.value as Record<string, unknown>
+    const at = context.now().toISOString()
+    const after = { ...before, ...patch, rev: before.rev + 1, updatedAt: at } as Row
+    const entry = { ...entryFor(id, before, after), at }
+    if (!entry.changes) return before
+
+    const changed = Object.keys(patch)
+    const assignments = [...changed.map((key) => `${dbName(key)} = ?`), 'rev = rev + 1', 'updated_at = ?']
+    const params: SqlValue[] = [...changed.map((key) => encode(table.columns[key]!, patch[key])), at, id, before.rev]
+    const change: Change = { entity: table.name, id, op: 'upsert' }
+    const [written] = await db.batch([
+      { sql: `UPDATE ${table.name} SET ${assignments.join(', ')} WHERE id = ? AND rev = ?`, params },
+      ...trail(entry, change),
+    ])
+    if (!written || written.changes === 0) throw new ApiError(409, 'this row was saved by someone else just now', { row: await get(id) })
+    context.changes.push(change)
+    return after
+  }
+
+  async function remove(id: string, rev?: number): Promise<void> {
+    writer()
+    const before = await get(id)
+    if (!before) throw new ApiError(404, `no ${table.name} row with id ${id}`)
+    if (rev !== undefined && rev !== before.rev) throw new ApiError(409, 'this row has changed since you opened it', { row: before })
+    const change: Change = { entity: table.name, id, op: 'delete' }
+    const [written] = await db.batch([
+      { sql: `DELETE FROM ${table.name} WHERE id = ? AND rev = ?`, params: [id, before.rev] },
+      ...trail(entryFor(id, before, null), change),
+    ])
+    if (!written || written.changes === 0) throw new ApiError(409, 'this row was saved by someone else just now', { row: await get(id) })
+    context.changes.push(change)
+  }
+
+  return { get, list, create, update, remove }
+}
+
+export type Store<T extends Table> = ReturnType<typeof store<T>>

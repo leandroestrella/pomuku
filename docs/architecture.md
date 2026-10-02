@@ -111,7 +111,7 @@ an app is one service: one backend, one database, one sheet, one deploy. its sig
 
 every repo is public, so anyone can clone one app and run their own copy.
 
-**pomuku** (this repo) publishes packages to npm:
+**pomuku** (this repo) publishes packages to npm under the `@lndrstrll` scope, each named `@lndrstrll/pomuku-<package>`. the scope is a personal one that other projects can publish under too, which is why every package carries the `pomuku-` prefix:
 
 | package | what it holds |
 | --- | --- |
@@ -119,11 +119,11 @@ every repo is public, so anyone can clone one app and run their own copy.
 | auth | sign-in on the web: provider, remembered account, sign-in wall |
 | data | api client: device copies, background refresh, read retries, outdated-data refusal, offline save queue |
 | i18n | setup and shared strings in english, italiano and español |
-| server | the backend core: hono app factory, database adapter, sign-in, access tokens, history, sheet sync, images, backups, openapi, mcp |
+| [server](../packages/server/README.md) | the backend core: hono app factory, database adapter, sign-in, access tokens, history, sheet sync, images, backups, openapi, mcp |
 | config | shared tsconfig, lint, test and build presets |
 | create-app | the template a new app starts from |
 
-it also holds an example app that the packages are tested against.
+it also holds [an example app](../examples/library) that the packages are tested against.
 
 **an app's repo** holds only what makes it itself: its schema (tables, sheet tabs, columns, ids, validation), its own endpoints, its pages, theme, mascot and words, its deploy settings with every value left blank, and a "deploy your own" readme.
 
@@ -146,7 +146,6 @@ why not one repo for everything: a stranger who wants their own cibetti should b
 
 ## still open
 
-- the npm scope the packages are published under
 - whether mcp clients will need oauth, or access tokens are enough
 - whether the api moves to the apps' own domain (the dns goes to cloudflare) or stays on `workers.dev`
 - whether the web builds move to cloudflare too, or stay on the shared host
