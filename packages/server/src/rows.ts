@@ -9,7 +9,7 @@
 import type { Database, SqlValue, Statement } from './db/types.js'
 import { actionOf, diffFields, type HistoryEntry } from './history.js'
 import { randomId, uniqueId, validateRow, type FieldError, type InputOf, type RowOf, type Table } from './schema.js'
-import { dbName, encode, fromDb } from './sql.js'
+import { dbName, encode, fromDb, reader } from './sql.js'
 
 /** An error with the http status it should be answered with. */
 export class ApiError extends Error {
@@ -97,7 +97,7 @@ export function store<T extends Table>(context: StoreContext, table: T) {
 
   async function list(): Promise<Row[]> {
     const result = await db.query(`SELECT * FROM ${table.name} ORDER BY id`)
-    return result.rows.map((row) => fromDb(table, row))
+    return result.rows.map(reader(table))
   }
 
   /** Adds a row. `id` is only for tables whose id is given, not minted (a user's email). */

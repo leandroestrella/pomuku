@@ -48,9 +48,21 @@ export function decode(column: Column<any>, raw: SqlValue | undefined): unknown 
   }
 }
 
-/** A database row as the api returns it. */
+/**
+ * Turns a table's database rows into rows as the api returns them. The
+ * columns are worked out once, not per row: reading a whole table runs this
+ * for every row, inside the 10 ms of cpu a request gets on the free plan.
+ */
+export function reader<T extends Table>(table: T): (raw: Record<string, SqlValue>) => RowOf<T> {
+  const columns = Object.entries(table.columns).map(([key, column]) => ({ key, column, name: dbName(key) }))
+  return (raw) => {
+    const row: Record<string, unknown> = { id: raw.id, rev: raw.rev, updatedAt: raw.updated_at }
+    for (const { key, column, name } of columns) row[key] = decode(column, raw[name])
+    return row as RowOf<T>
+  }
+}
+
+/** One database row as the api returns it. */
 export function fromDb<T extends Table>(table: T, raw: Record<string, SqlValue>): RowOf<T> {
-  const row: Record<string, unknown> = { id: raw.id, rev: raw.rev, updatedAt: raw.updated_at }
-  for (const [key, column] of Object.entries(table.columns)) row[key] = decode(column, raw[dbName(key)])
-  return row as RowOf<T>
+  return reader(table)(raw)
 }

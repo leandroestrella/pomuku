@@ -7,6 +7,7 @@
     "migrations": "pomuku-migrations --schema src/schema.ts",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "cpu": "node scripts/cpu.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

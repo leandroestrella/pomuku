@@ -115,6 +115,21 @@ d1 counts rows read and written, and caps both by the day. measured by the examp
 
 every answer that used the database says what it cost in its `server-timing` header.
 
+the plan also allows 10 ms of cpu per request. measured on 2 october 2026 on the deployed example app, from cloudflare's own logs, with 1000 books in the table (median and highest of 4 to 8 requests each):
+
+| request | cpu, median | cpu, highest |
+| --- | --- | --- |
+| health | 0 ms | 0 ms |
+| a sign-in's check (google's keys imported, the signature checked) | 0 ms | 1 ms |
+| one row | 1 ms | 1 ms |
+| a signed-in read of a small table | 1 ms | 2 ms |
+| add, change or remove a row | 1–2 ms | 4 ms |
+| the history log, 100 entries | 2 ms | 2 ms |
+| a whole table of 1000 rows | 4 ms | 5 ms |
+| 1000 rows read and counted by an endpoint of the app's own | 3 ms | 8 ms |
+
+a whole-table read is the one that grows with the app's data: about 4 ms per 1000 rows of 8 columns, so a table several times that size, or much wider, needs measuring before it's read in one request. [examples/library/scripts/cpu.mjs](../../examples/library/scripts/cpu.mjs) repeats the measurement.
+
 ## testing an app
 
 `@lndrstrll/pomuku-server/testing` has what an app's tests need to run its backend for real: `testD1()`, an in-memory d1 database from wrangler's local runtime, and `testGoogle()`, a pretend google whose id tokens the app accepts.
