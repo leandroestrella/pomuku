@@ -116,15 +116,15 @@ every repo is public, so anyone can clone one app and run their own copy.
 
 | package | what it holds |
 | --- | --- |
-| ui | shadcn components, theme tokens (each app overrides colours, font, mascot), loading, busy and retry states, layout shell |
-| auth | sign-in on the web: provider, remembered account, sign-in wall |
-| data | api client: device copies, background refresh, read retries, outdated-data refusal, offline save queue |
-| i18n | setup and shared strings in english, italiano and español |
+| [ui](../packages/ui/README.md) | shadcn components, theme tokens (each app overrides colours, font, mascot), loading, busy and retry states, layout shell |
+| [auth](../packages/auth/README.md) | sign-in on the web: provider, remembered account, sign-in wall |
+| [data](../packages/data/README.md) | api client: device copies, background refresh, read retries, outdated-data refusal, offline save queue |
+| [i18n](../packages/i18n/README.md) | setup and shared strings in english, italiano and español |
 | [server](../packages/server/README.md) | the backend core: hono app factory, database adapter, sign-in, access tokens, history, sheet sync, images, backups, openapi, mcp |
-| config | shared tsconfig, lint, test and build presets |
+| [config](../packages/config/README.md) | shared tsconfig, lint, test and build presets |
 | create-app | the template a new app starts from |
 
-it also holds [an example app](../examples/library) that the packages are tested against.
+it also holds [an example app](../examples/library), a backend and a web app, that the packages are tested against.
 
 **an app's repo** holds only what makes it itself: its schema (tables, sheet tabs, columns, ids, validation), its own endpoints, its pages, theme, mascot and words, its deploy settings with every value left blank, and a "deploy your own" readme.
 

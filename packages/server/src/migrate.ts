@@ -52,6 +52,9 @@ const SYSTEM: Snapshot['tables'] = {
     entity_id: 'TEXT NOT NULL',
     label: 'TEXT NOT NULL',
     changes: 'TEXT NOT NULL',
+    // set on a row added by a request that named itself, so that the same
+    // request sent again (a save retried after a lost answer) adds nothing
+    request_id: 'TEXT',
   },
   // what still has to be pushed to the sheet: which row, not what changed,
   // since the push sends the row as it is by then
@@ -78,6 +81,8 @@ const SYSTEM_INDEXES = {
   // signing in clears that person's ended sessions, and removing a user ends
   // theirs; without this each would read the whole table
   sessions_by_email: 'sessions (email)',
+  // only the entries that carry a request id are in it, so the others don't pay for it
+  history_by_request: 'history (request_id) WHERE request_id IS NOT NULL',
 }
 
 function columnsOf(table: Table): Record<string, string> {

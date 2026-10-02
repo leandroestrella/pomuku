@@ -192,7 +192,7 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
   api.use('*', (c, next) =>
     cors({
       origin: origins(c.env.ALLOWED_ORIGINS),
-      allowHeaders: ['authorization', 'content-type'],
+      allowHeaders: ['authorization', 'content-type', 'x-request-id'],
       allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'],
       exposeHeaders: ['server-timing'],
       // a browser asks permission before each kind of request; let it remember
@@ -329,6 +329,16 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     if (!actor) throw new ApiError(401, 'sign in first')
     if (actor.kind === 'token') return c.json({ ok: true, token: { name: actor.name, scope: actor.scope } })
     return c.json({ ok: true, user: publicUser(actor) })
+  })
+
+  /** Changes what someone may change about themselves: the language the app opens in. */
+  api.patch('/session', async (c) => {
+    const actor = c.var.actor
+    if (actor?.kind !== 'person') throw new ApiError(401, 'sign in first')
+    const { language } = await body(c)
+    if (language !== null && typeof language !== 'string') throw new ApiError(422, 'language must be text')
+    const row = (await storeOf(c, schema.users).update(actor.email, { language })) as Record<string, unknown>
+    return c.json({ ok: true, user: { name: row.name || actor.name, language: row.language ?? '', role: actor.role } })
   })
 
   api.delete('/session', async (c) => {
@@ -483,7 +493,9 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
 
     api.post(path, async (c) => {
       allow(c, table.write, 'write')
-      return c.json({ ok: true, row: await storeOf(c, table).create(await body(c)) }, 201)
+      // a client that may send a save twice (after a lost answer) names it, so the second adds nothing
+      const requestId = c.req.header('x-request-id')?.slice(0, 100) || undefined
+      return c.json({ ok: true, row: await storeOf(c, table).create(await body(c), { requestId }) }, 201)
     })
 
     api.patch(`${path}/:id`, async (c) => {

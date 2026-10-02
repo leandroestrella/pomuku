@@ -1,0 +1,48 @@
+{
+  "name": "@lndrstrll/pomuku-config",
+  "version": "0.0.0",
+  "description": "pomuku's presets for an app's web build: typescript, oxlint, vite and vitest",
+  "license": "MIT",
+  "author": "leandro estrella",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leandroestrella/pomuku.git",
+    "directory": "packages/config"
+  },
+  "type": "module",
+  "files": [
+    "tsconfig",
+    "oxlint.json",
+    "vite.js",
+    "vite.d.ts",
+    "vitest.js",
+    "vitest.d.ts"
+  ],
+  "exports": {
+    "./tsconfig/app.json": "./tsconfig/app.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./oxlint.json": "./oxlint.json",
+    "./vite": {
+      "types": "./vite.d.ts",
+      "default": "./vite.js"
+    },
+    "./vitest": {
+      "types": "./vitest.d.ts",
+      "default": "./vitest.js"
+    }
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.2",
+    "@vitejs/plugin-react": "^6.0.3",
+    "tailwindcss": "^4.3.2"
+  },
+  "peerDependencies": {
+    "vite": "^8",
+    "vitest": ">=4"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
+  }
+}

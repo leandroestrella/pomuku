@@ -211,6 +211,33 @@ describe('rows', () => {
     expect(books.at(-1)).toEqual({ entity: 'books', id: 'ORW-198-1950-2', op: 'delete' })
   })
 
+  it('adds nothing when a save that named itself is sent again, and answers with the row it made', async () => {
+    const send = async () =>
+      (await app.fetch(
+        new Request('https://api.example/api/v1/notes', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${bob}`, 'content-type': 'application/json', 'x-request-id': 'req-1' },
+          body: JSON.stringify({ bookId: 'ORW-198-1950', text: 'sent twice' }),
+        }),
+        env,
+        context,
+      )).json() as Promise<any>
+    const first = await send()
+    const second = await send()
+    expect(second.row).toEqual(first.row)
+    expect((await call('GET', '/notes', { token: bob })).json.rows).toHaveLength(1)
+    await call('DELETE', `/notes/${first.row.id}`, { token: bob })
+  })
+
+  it('lets someone change the language their account opens in, and nothing else about themselves', async () => {
+    const changed = await call('PATCH', '/session', { token: bob, body: { language: 'es' } })
+    expect(changed.json).toEqual({ ok: true, user: { name: 'Bob', language: 'es', role: 'member' } })
+    expect((await call('GET', '/session', { token: bob })).json.user.language).toBe('es')
+    expect((await call('PATCH', '/session', { token: bob, body: { language: 7 } })).status).toBe(422)
+    expect((await call('PATCH', '/session', { body: { language: 'it' } })).status).toBe(401)
+    await call('PATCH', '/session', { token: bob, body: { language: 'it' } })
+  })
+
   it("serves the app's own endpoint", async () => {
     expect((await call('GET', '/overview')).json).toEqual({ ok: true, books: 1, onLoan: 1 })
   })
@@ -309,7 +336,7 @@ describe('calls from the web app on another origin', () => {
     )
     expect(response.status).toBe(204)
     expect(response.headers.get('access-control-allow-methods')).toContain('PATCH')
-    expect(response.headers.get('access-control-allow-headers')).toBe('authorization,content-type')
+    expect(response.headers.get('access-control-allow-headers')).toBe('authorization,content-type,x-request-id')
     expect(response.headers.get('access-control-max-age')).toBe('86400')
   })
 })

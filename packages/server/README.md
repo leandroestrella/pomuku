@@ -59,10 +59,11 @@ everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok:
 | `GET /health` | anyone | the app's name and version; doesn't touch the database |
 | `POST /session` | anyone | `{ credential }`, a google id token → `{ token, expiresAt, user }` |
 | `GET /session` | signed in | who the token belongs to |
+| `PATCH /session` | a person | `{ language }`: the language their account opens in |
 | `DELETE /session` | a person | signs out |
 | `GET /<table>` | the table's `read` | every row |
 | `GET /<table>/:id` | the table's `read` | one row |
-| `POST /<table>` | the table's `write` | adds a row; the id is minted |
+| `POST /<table>` | the table's `write` | adds a row; the id is minted. with an `x-request-id` header, the same request sent again adds nothing and gets the row it made |
 | `PATCH /<table>/:id` | the table's `write` | changes the fields sent; with `rev`, refused if the row was saved since |
 | `DELETE /<table>/:id` | the table's `write` | removes the row; `?rev=` as above |
 | `GET /history` | members | the log, newest first; `?limit=` and `?before=<seq>` |

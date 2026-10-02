@@ -22,7 +22,11 @@ export interface GoogleClaims {
   email?: string
   email_verified?: boolean | string
   exp?: number | string
+  /** Google's own id for the account, the same whatever its email becomes. */
+  sub?: string
   name?: string
+  given_name?: string
+  picture?: string
 }
 
 export interface GoogleKeys {

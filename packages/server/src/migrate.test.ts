@@ -29,7 +29,7 @@ describe('snapshots', () => {
 
   it('creates everything from nothing, then only adds what is new', () => {
     const fresh = diffSnapshots(EMPTY_SNAPSHOT, snapshotOf(first))
-    expect(fresh.statements).toHaveLength(9)
+    expect(fresh.statements).toHaveLength(10)
     expect(fresh.statements[8]).toBe('CREATE INDEX sessions_by_email ON sessions (email)')
     expect(fresh.statements[1]).toBe(
       'CREATE TABLE books (id TEXT PRIMARY KEY, title TEXT, best_before TEXT, rev INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL)',
@@ -53,7 +53,7 @@ describe('nextMigration', () => {
   it('numbers and names the files, and is null when nothing changed', () => {
     const one = nextMigration(EMPTY_SNAPSHOT, first, 0)!
     expect(one.name).toBe('0001_first_tables.sql')
-    expect(one.sql.trim().split('\n')).toHaveLength(9)
+    expect(one.sql.trim().split('\n')).toHaveLength(10)
     expect(one.sql.endsWith(';\n')).toBe(true)
 
     const two = nextMigration(one.snapshot, second, 1)!
@@ -80,7 +80,7 @@ describe.each(['d1', 'node:sqlite'] as const)('migrate on %s', (kind) => {
   afterAll(() => dispose())
 
   it('creates the tables, does nothing the second time, then adds what a newer schema needs, keeping the rows', async () => {
-    expect((await migrate(database, first)).statements).toHaveLength(9)
+    expect((await migrate(database, first)).statements).toHaveLength(10)
     expect((await migrate(database, first)).statements).toEqual([])
 
     await database.query("INSERT INTO books (id, title, updated_at) VALUES ('B1', 'Emma', '2026-01-01')")

@@ -50,12 +50,12 @@ function invalid(errors: FieldError[]): ApiError {
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ')
 
 /** The history and outbox entries of a write, each made only if the statement before it changed a row. */
-function trail(entry: HistoryEntry, change: Change): Statement[] {
+function trail(entry: HistoryEntry, change: Change, requestId: string | null = null): Statement[] {
   return [
     {
-      sql: `INSERT INTO history (at, actor, actor_kind, action, entity, entity_id, label, changes)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
-      params: [entry.at, entry.actor, entry.actorKind, entry.action, entry.entity, entry.entityId, entry.label, entry.changes],
+      sql: `INSERT INTO history (at, actor, actor_kind, action, entity, entity_id, label, changes, request_id)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
+      params: [entry.at, entry.actor, entry.actorKind, entry.action, entry.entity, entry.entityId, entry.label, entry.changes, requestId],
     },
     {
       sql: 'INSERT INTO outbox (entity, entity_id, op, at) SELECT ?, ?, ?, ? WHERE changes() > 0',
@@ -100,11 +100,20 @@ export function store<T extends Table>(context: StoreContext, table: T) {
     return result.rows.map(reader(table))
   }
 
-  /** Adds a row. `id` is only for tables whose id is given, not minted (a user's email). */
-  async function create(input: unknown, options: { id?: string } = {}): Promise<Row> {
+  /**
+   * Adds a row. `id` is only for tables whose id is given, not minted (a
+   * user's email). With `requestId`, a request that was already carried out
+   * adds nothing and gets the row it made the first time.
+   */
+  async function create(input: unknown, options: { id?: string; requestId?: string } = {}): Promise<Row> {
     writer()
     const checked = validateRow(table, input)
     if (!checked.ok) throw invalid(checked.errors)
+    if (options.requestId) {
+      const made = await db.query<{ entity_id: string }>('SELECT entity_id FROM history WHERE request_id = ? AND entity = ?', [options.requestId, table.name])
+      const row = made.rows[0] ? await get(made.rows[0].entity_id) : null
+      if (row) return row
+    }
     const values = checked.value as Input
     const taken = async (candidate: string) => (await db.query(`SELECT 1 FROM ${table.name} WHERE id = ?`, [candidate])).rows.length > 0
 
@@ -119,7 +128,7 @@ export function store<T extends Table>(context: StoreContext, table: T) {
     const change: Change = { entity: table.name, id, op: 'upsert' }
     await db.batch([
       { sql: `INSERT INTO ${table.name} (${columns.join(', ')}) VALUES (${marks(columns.length)})`, params },
-      ...trail({ ...entryFor(id, null, after), at }, change),
+      ...trail({ ...entryFor(id, null, after), at }, change, options.requestId ?? null),
     ])
     context.changes.push(change)
     return after

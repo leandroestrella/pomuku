@@ -1,0 +1,9 @@
+/*
+ * tailwind only writes the classes it finds in use, and doesn't look inside
+ * installed packages by itself. An app imports this next to the ui theme, so
+ * that the sign-in control and the wall get theirs:
+ *
+ *   @import '@lndrstrll/pomuku-auth/tailwind.css';
+ */
+@source '../dist';
+@source '../src';

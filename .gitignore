@@ -16,3 +16,6 @@ CLAUDE.md
 
 # wrangler's local state
 .wrangler/
+
+# local settings for coding assistants
+.claude/
