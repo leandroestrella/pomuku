@@ -1,8 +1,8 @@
 # @lndrstrll/pomuku-server
 
-pomuku's backend core: the part every app's backend is built from. an app declares its schema and gets a [hono](https://hono.dev) app with sign-in, access tokens, a users allowlist, a history log and rest routes for every table. it runs on cloudflare workers with a d1 database; the database sits behind a small adapter, so the same app runs on node with sqlite.
+pomuku's backend core: the part every app's backend is built from. an app declares its schema and gets a [hono](https://hono.dev) app with sign-in, access tokens, a users allowlist, a history log, rest routes for every table, and a google sheet kept in sync both ways. it runs on cloudflare workers with a d1 database; the database sits behind a small adapter, so the same app runs on node with sqlite.
 
-the sheet sync, the api description and the mcp endpoint build on this and aren't here yet.
+the api description and the mcp endpoint build on this and aren't here yet.
 
 ## an app in two files
 
@@ -68,6 +68,8 @@ everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok:
 | `GET /history` | members | the log, newest first; `?limit=` and `?before=<seq>` |
 | `GET` `POST /users`, `PATCH` `DELETE /users/:email` | admins | the allowlist |
 | `GET` `POST /tokens`, `DELETE /tokens/:id` | admins | access tokens for machines |
+| `POST /sync/visit` | anyone | looks at the sheet if the last look is a few minutes old; the web app calls it when someone opens it |
+| `POST /sync` | the sync secret, or an admin | the sheet's "sync now": sends what's waiting and pulls the next tab; asked again until `done` |
 
 a row comes back with its fields plus `id`, `rev` (how many times it's been saved) and `updatedAt`.
 
@@ -83,6 +85,37 @@ the web app is served from another origin, so nothing uses cookies: every reques
 
 a write is one transaction of three statements: the row, a history entry (who, what, which row, a `field: before → after` diff in plain text) and an outbox entry for the sheet push. a save that changes nothing writes nothing. a save made from an outdated copy is refused with 409 and the current row.
 
+## the sheet
+
+each table mirrors a tab of the app's google sheet, column by column, found by header name: columns can be reordered and others added freely. the users table is the `Users` tab. nothing runs on a timetable.
+
+**a save pushes.** once the answer has gone out, the rows waiting in the outbox go to the sheet. only the cells the app changed are written, so an edit made in the sheet to another cell of the same row isn't lost. where the sheet changed the same cell too, the app wins and the sheet's value goes to history as a `conflict`. a new table's tab is created with its headers. a push that fails leaves the outbox as it was, and goes out with the next save, visit or "sync now".
+
+**a pull runs when asked.** by the sheet's "sync now" menu, or by `POST /sync/visit`, which the web app calls when someone opens it and which does nothing if the last look was under five minutes ago. a pull first asks google whether the sheet changed since the last one, and stops there if not. otherwise it looks at every tab, one tab per request, a hundred changed rows at most per request, comparing each row with the snapshot kept from the last sync:
+
+| in the sheet | what happens |
+| --- | --- |
+| a cell changed | applied to the database, logged in history as made by `sheet`; the row's `rev` goes up, so a copy opened before is refused |
+| a cell changed that the app changed too | the app wins when its change is pushed; the sheet's value is kept in history |
+| a new row without an id | added, and its id written back to the sheet |
+| a new row with an id | added under that id; this is how a first import reads an existing sheet |
+| a row deleted | archived, if the table has a boolean `archived` column; otherwise removed, its fields kept in history |
+| a value that doesn't validate | skipped, and listed on the sheet's `Validation` tab until it's fixed |
+| a tab that lost more than half its rows | kept as it was, and reported; `POST /sync?missing=remove` says it was meant |
+| a tab or an id column missing | nothing is synced from that tab, and it's reported |
+
+**a first import** is the same pull: with an empty database and an existing sheet, "sync now" adds every row, a hundred per request, until it's done.
+
+**a scheduled trigger** isn't needed, but an app that wants one as a safety net can add it: `scheduled: (_event, env, ctx) => ctx.waitUntil(app.sync(env))`.
+
+### connecting a sheet
+
+1. in google cloud, a project with the **sheets api** and the **drive api** enabled (drive is only asked when the sheet last changed), and a **service account** with a json key
+2. share the sheet with the service account's email, as an editor
+3. the worker's settings: `SHEET_ID` (from the sheet's address), and two secrets, `wrangler secret put GOOGLE_SERVICE_ACCOUNT` (the key file's whole json) and `wrangler secret put SYNC_SECRET` (a long random text)
+4. in the sheet, Extensions → Apps Script: paste [sheet-script/Code.js](sheet-script/Code.js), and set its two script properties, `SYNC_URL` (`https://<the worker's address>/api/v1/sync`) and `SYNC_SECRET`. reload the sheet: a `Sync` menu appears
+5. `Sync → Sync now`. with an existing sheet this is the first import
+
 ## the database
 
 `migrate(database, schema)` creates what the schema needs and is safe to run again; tests and a node host use it. for d1, `pomuku-migrations --schema src/schema.ts` writes the next numbered `.sql` file into `migrations/` for `wrangler d1 migrations apply`.
@@ -97,6 +130,9 @@ migrations only add. a table or column the schema no longer has is left in place
 | `GOOGLE_CLIENT_ID` | the google sign-in client id the web app uses |
 | `ALLOWED_ORIGINS` | the web app's origins, comma-separated |
 | `ADMIN_EMAILS` | emails that are always admins, comma-separated |
+| `SHEET_ID` | the google sheet kept in sync; without it nothing is synced |
+| `GOOGLE_SERVICE_ACCOUNT` | secret: the service account's key file, as json |
+| `SYNC_SECRET` | secret: what the sheet's script sends to start a sync |
 
 ## what it costs on the free plan
 
@@ -115,7 +151,18 @@ d1 counts rows read and written, and caps both by the day. measured by the examp
 
 every answer that used the database says what it cost in its `server-timing` header.
 
-the plan also allows 10 ms of cpu per request. measured on 2 october 2026 on the deployed example app, from cloudflare's own logs, with 1000 books in the table (median and highest of 4 to 8 requests each):
+the sync adds its own, after the answer:
+
+| step | rows read | rows written |
+| --- | --- | --- |
+| the push after a save | 5–7 | 3–4 |
+| a visit, the last look recent | 0 | 0 |
+| a visit, the sheet unchanged | 4 | 1 |
+| a pull of one tab | two per row of the table (the row and its snapshot) | 3 per row changed |
+
+so a save costs about 6 rows written in all, and the free plan's 100,000 a day allow some 16,000 saves.
+
+the plan also allows 10 ms of cpu per request. the sync's own cpu time hasn't been measured on cloudflare yet; the rest was, on 2 october 2026 on the deployed example app, from cloudflare's own logs, with 1000 books in the table (median and highest of 4 to 8 requests each):
 
 | request | cpu, median | cpu, highest |
 | --- | --- | --- |
@@ -132,4 +179,4 @@ a whole-table read is the one that grows with the app's data: about 4 ms per 100
 
 ## testing an app
 
-`@lndrstrll/pomuku-server/testing` has what an app's tests need to run its backend for real: `testD1()`, an in-memory d1 database from wrangler's local runtime, and `testGoogle()`, a pretend google whose id tokens the app accepts.
+`@lndrstrll/pomuku-server/testing` has what an app's tests need to run its backend for real: `testD1()`, an in-memory d1 database from wrangler's local runtime; `testGoogle()`, a pretend google whose id tokens the app accepts; and `memorySheets()`, a spreadsheet kept in memory that a test can edit as a person would.

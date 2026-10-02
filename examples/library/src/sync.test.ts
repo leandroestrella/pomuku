@@ -1,0 +1,386 @@
+/**
+ * The sheet sync, end to end: the example app on a real d1 database, with a
+ * spreadsheet kept in memory standing in for google's. The merge's own cases
+ * are tested in the server package; here it's the whole trip, both ways.
+ */
+import { counting, createSync, d1, migrate, VALIDATION_TAB, type Cell } from '@lndrstrll/pomuku-server'
+import { databaseUse, memorySheets, testD1, testGoogle } from '@lndrstrll/pomuku-server/testing'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { schema } from './schema.js'
+import { library } from './worker.js'
+
+const ADMIN = 'ada@example.com'
+const SECRET = 'a-long-sync-secret'
+// the sheet's own order, with a column the app knows nothing about
+const CATALOG = ['Title', 'ID', 'Author', 'Notes', 'Year', 'Language', 'Owner', 'Borrowed', 'Loan date', 'Archived']
+const USERS = ['Email', 'Name', 'Language', 'Role', 'Owner']
+
+let env: { DB: D1Database; GOOGLE_CLIENT_ID: string; ADMIN_EMAILS: string; SYNC_SECRET: string }
+let google: Awaited<ReturnType<typeof testGoogle>>
+let dispose: () => Promise<void>
+let sheet: ReturnType<typeof memorySheets>
+let app: ReturnType<typeof library>
+let admin: string
+let clock: Date
+const deferred: Promise<unknown>[] = []
+const context = { waitUntil: (work: Promise<unknown>) => void deferred.push(work), passThroughOnException() {} } as unknown as ExecutionContext
+
+async function call(method: string, path: string, options: { token?: string; body?: unknown; secret?: string } = {}) {
+  const headers: Record<string, string> = {}
+  if (options.token) headers.authorization = `Bearer ${options.token}`
+  if (options.secret) headers['x-sync-secret'] = options.secret
+  if (options.body !== undefined) headers['content-type'] = 'application/json'
+  const response = await app.fetch(
+    new Request(`https://api.example/api/v1${path}`, { method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) }),
+    env,
+    context,
+  )
+  return { response, status: response.status, json: (await response.json()) as any }
+}
+
+/** Waits for whatever was left running after the answers so far. */
+const settle = async () => {
+  while (deferred.length) await deferred.shift()
+}
+const save = async (method: string, path: string, body?: unknown) => {
+  const result = await call(method, path, { token: admin, body })
+  await settle()
+  return result
+}
+/** The sheet's "sync now": asks until there's nothing more. */
+async function syncNow(query = '') {
+  const rounds = []
+  for (let i = 0; i < 20; i++) {
+    const { json } = await call('POST', `/sync${query}`, { secret: SECRET })
+    rounds.push(json)
+    if (json.done !== false) break
+  }
+  return rounds
+}
+const catalog = () => sheet.tabs.Catalog!
+const sheetRow = (id: string) => catalog().find((row) => row[1] === id)
+const book = async (id: string) => (await call('GET', `/books/${id}`)).json.row
+const history = async (limit = 1) => (await call('GET', `/history?limit=${limit}`, { token: admin })).json.entries
+const rows = async (sql: string) => (await env.DB.prepare(sql).all()).results
+
+/** A fresh database, sheet and app for each group of tests. */
+async function start(tabs: Record<string, Cell[][]> = { Catalog: [CATALOG], Users: [USERS] }, batch?: number) {
+  await dispose?.()
+  const database = await testD1()
+  dispose = database.dispose
+  env = { DB: database.binding, GOOGLE_CLIENT_ID: google.clientId, ADMIN_EMAILS: ADMIN, SYNC_SECRET: SECRET }
+  await migrate(d1(env.DB), schema)
+  sheet = memorySheets(tabs)
+  clock = new Date('2026-10-02T10:00:00Z')
+  app = library({ verifyGoogleToken: google.verify, now: () => clock, sheets: () => sheet, ...(batch ? { syncBatch: batch } : {}) })
+  admin = (await call('POST', '/session', { body: { credential: await google.sign({ email: ADMIN, name: 'Ada' }) } })).json.token
+  sheet.calls.length = 0
+}
+
+beforeAll(async () => {
+  google = await testGoogle()
+})
+afterAll(() => dispose?.())
+
+describe('a save reaches the sheet', () => {
+  beforeAll(() => start())
+
+  it('adds a new row under the sheet\'s own headers, wherever they are, after the answer has gone out', async () => {
+    const created = await call('POST', '/books', { token: admin, body: { title: 'Emma', author: 'Jane Austen', year: 1815, languages: ['English', 'Italian'], borrowed: false } })
+    expect(created.status).toBe(201)
+    expect(catalog()).toHaveLength(1)
+    await settle()
+    expect(catalog()[1]).toEqual(['Emma', 'AUS-EMM-1815', 'Jane Austen', '', 1815, 'English, Italian', '', false, '', ''])
+    expect(await rows('SELECT * FROM outbox')).toEqual([])
+  })
+
+  it('writes only the cells the app changed, so an edit in the sheet to the same row is not lost', async () => {
+    sheet.edit(() => {
+      sheetRow('AUS-EMM-1815')![3] = 'signed copy'
+      sheetRow('AUS-EMM-1815')![6] = 'Ada'
+    })
+    await save('PATCH', '/books/AUS-EMM-1815', { borrowed: true, loanDate: '2026-10-02' })
+    expect(sheetRow('AUS-EMM-1815')).toEqual(['Emma', 'AUS-EMM-1815', 'Jane Austen', 'signed copy', 1815, 'English, Italian', 'Ada', true, '2026-10-02', ''])
+    // the owner typed in the sheet is still to be pulled
+    expect((await book('AUS-EMM-1815')).owner).toBeNull()
+    await syncNow()
+    expect((await book('AUS-EMM-1815')).owner).toBe('Ada')
+  })
+
+  it('lets the app win where both changed the same cell, keeping the sheet\'s value in history', async () => {
+    sheet.edit(() => void (sheetRow('AUS-EMM-1815')![4] = 1816))
+    await save('PATCH', '/books/AUS-EMM-1815', { year: 1817 })
+    expect(sheetRow('AUS-EMM-1815')![4]).toBe(1817)
+    const [entry] = await history()
+    expect([entry.actor, entry.action, entry.entityId, entry.changes]).toEqual([
+      'sheet', 'conflict', 'AUS-EMM-1815', 'year: the sheet\'s "1816" was replaced by the app\'s "1817"',
+    ])
+    await syncNow()
+    expect((await book('AUS-EMM-1815')).year).toBe(1817)
+  })
+
+  it('removes the row of a deleted book', async () => {
+    await save('POST', '/books', { title: 'Persuasion', author: 'Jane Austen', year: 1817 })
+    expect(catalog()).toHaveLength(3)
+    await save('DELETE', '/books/AUS-PER-1817')
+    expect(catalog().map((row) => row[1])).toEqual(['ID', 'AUS-EMM-1815'])
+  })
+
+  it('creates a tab the sheet does not have yet, with its headers', async () => {
+    await save('POST', '/notes', { bookId: 'AUS-EMM-1815', text: 'first edition?' })
+    expect(sheet.tabs.Notes![0]).toEqual(['ID', 'Book', 'Note'])
+    expect(sheet.tabs.Notes![1]!.slice(1)).toEqual(['AUS-EMM-1815', 'first edition?'])
+  })
+
+  it('keeps what a failed push did not send, and sends it with the next save', async () => {
+    sheet.fail(1)
+    await save('PATCH', '/books/AUS-EMM-1815', { owner: 'Bob' })
+    expect(sheetRow('AUS-EMM-1815')![6]).toBe('Ada')
+    expect(await rows('SELECT entity_id FROM outbox')).toEqual([{ entity_id: 'AUS-EMM-1815' }])
+
+    await save('POST', '/books', { title: 'Sanditon', author: 'Jane Austen' })
+    expect(sheetRow('AUS-EMM-1815')![6]).toBe('Bob')
+    expect(sheetRow('AUS-SAN-0000')![0]).toBe('Sanditon')
+    expect(await rows('SELECT * FROM outbox')).toEqual([])
+  })
+
+  it('sends what a failed push left behind when someone opens the app, too', async () => {
+    sheet.fail(1)
+    await save('PATCH', '/books/AUS-SAN-0000', { year: 1817 })
+    expect(sheetRow('AUS-SAN-0000')![4]).toBe('')
+    clock = new Date(clock.getTime() + 6 * 60_000)
+    expect((await call('POST', '/sync/visit')).json).toEqual({ ok: true, ran: true })
+    expect(sheetRow('AUS-SAN-0000')![4]).toBe(1817)
+  })
+})
+
+describe('an edit in the sheet reaches the app', () => {
+  beforeAll(async () => {
+    await start()
+    await save('POST', '/books', { title: 'Emma', author: 'Jane Austen', year: 1815 })
+    await save('POST', '/books', { title: 'Persuasion', author: 'Jane Austen', year: 1817 })
+    await syncNow()
+  })
+
+  it('does not read the sheet at all when it has not changed since the last pull', async () => {
+    sheet.calls.length = 0
+    clock = new Date(clock.getTime() + 6 * 60_000)
+    expect((await call('POST', '/sync/visit')).json.ran).toBe(true)
+    expect(sheet.calls).toEqual(['modifiedTime'])
+  })
+
+  it('does not even ask when the last look was a few minutes ago', async () => {
+    sheet.calls.length = 0
+    const visit = await call('POST', '/sync/visit')
+    expect(visit.json).toEqual({ ok: true, ran: false })
+    expect(sheet.calls).toEqual([])
+    expect(databaseUse(visit.response)).toEqual({ read: 0, written: 0, statements: 0 })
+  })
+
+  it('applies a changed cell, counts the save, and logs it as made in the sheet', async () => {
+    sheet.edit(() => {
+      sheetRow('AUS-EMM-1815')![0] = 'Emma, a novel'
+      sheetRow('AUS-EMM-1815')![7] = 'yes'
+    })
+    clock = new Date(clock.getTime() + 6 * 60_000)
+    await call('POST', '/sync/visit')
+    expect(await book('AUS-EMM-1815')).toMatchObject({ title: 'Emma, a novel', borrowed: true, rev: 2, updatedAt: clock.toISOString() })
+    const [entry] = await history()
+    expect([entry.actor, entry.actorKind, entry.action, entry.label, entry.changes]).toEqual([
+      'sheet', 'sheet', 'update', 'Emma, a novel', 'title: Emma → Emma, a novel; borrowed:  → true',
+    ])
+    // a copy opened before the pull is now outdated
+    expect((await call('PATCH', '/books/AUS-EMM-1815', { token: admin, body: { rev: 1, year: 1900 } })).status).toBe(409)
+  })
+
+  it('gives a new row an id, writes it back, and does not pull its own writing again', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.push(['Northanger Abbey', '', 'Jane Austen', 'typed here', 1817]))
+    const rounds = await syncNow()
+    expect(rounds.map((round) => round.pulled).find((pulled) => pulled.table === 'books' && pulled.added)).toMatchObject({ added: 1 })
+    expect(catalog().at(-1)!.slice(0, 2)).toEqual(['Northanger Abbey', 'AUS-NOR-1817'])
+    expect(await book('AUS-NOR-1817')).toMatchObject({ title: 'Northanger Abbey', year: 1817, rev: 1 })
+    expect((await history())[0]).toMatchObject({ actor: 'sheet', action: 'create', entityId: 'AUS-NOR-1817' })
+
+    sheet.calls.length = 0
+    clock = new Date(clock.getTime() + 6 * 60_000)
+    await call('POST', '/sync/visit')
+    expect(sheet.calls).toEqual(['modifiedTime'])
+  })
+
+  it('archives a book whose row was deleted in the sheet', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.splice(catalog().indexOf(sheetRow('AUS-PER-1817')!), 1))
+    await syncNow()
+    expect(await book('AUS-PER-1817')).toMatchObject({ archived: true, rev: 2 })
+    expect((await history())[0].changes).toBe('removed from the sheet; archived:  → true')
+    // and stays out of the sheet
+    await syncNow()
+    expect(sheetRow('AUS-PER-1817')).toBeUndefined()
+  })
+
+  it('sends an archived book back to the sheet once it is restored in the app', async () => {
+    const { rev } = await book('AUS-PER-1817')
+    await save('PATCH', '/books/AUS-PER-1817', { rev, archived: false })
+    expect(sheetRow('AUS-PER-1817')).toEqual(['Persuasion', 'AUS-PER-1817', 'Jane Austen', '', 1817, '', '', '', '', false])
+  })
+
+  it('removes a row where the table cannot archive, keeping its fields in history', async () => {
+    await save('POST', '/notes', { bookId: 'AUS-EMM-1815', text: 'to delete in the sheet' })
+    await syncNow()
+    const id = sheet.tabs.Notes![1]![0] as string
+    sheet.edit((tabs) => void tabs.Notes!.splice(1, 1))
+    await syncNow()
+    expect((await call('GET', `/notes/${id}`, { token: admin })).status).toBe(404)
+    expect((await history())[0]).toMatchObject({ action: 'delete', changes: 'removed from the sheet; bookId: AUS-EMM-1815; text: to delete in the sheet' })
+  })
+
+  it('lists what it could not take on the validation tab, and clears the list once it is fixed', async () => {
+    sheet.edit((tabs) => {
+      sheetRow('AUS-EMM-1815')![4] = 'circa 1815'
+      tabs.Catalog!.push(['', '', 'Nobody', '', 1900])
+    })
+    await syncNow()
+    expect((await book('AUS-EMM-1815')).year).toBe(1815)
+    expect(sheet.tabs[VALIDATION_TAB]).toEqual([
+      ['Tab', 'Row', 'ID', 'Column', 'Value', 'Problem'],
+      ['Catalog', 2, 'AUS-EMM-1815', 'Year', 'circa 1815', 'must be a whole number'],
+      ['Catalog', 5, '', 'Title', '', 'is required; the row was not added'],
+    ])
+
+    sheet.edit((tabs) => {
+      sheetRow('AUS-EMM-1815')![4] = 1816
+      tabs.Catalog!.pop()
+    })
+    await syncNow()
+    expect((await book('AUS-EMM-1815')).year).toBe(1816)
+    expect(sheet.tabs[VALIDATION_TAB]!.filter((row) => row.some(Boolean))).toEqual([['Tab', 'Row', 'ID', 'Column', 'Value', 'Problem']])
+  })
+
+  it('adds someone typed on the users tab to the allowlist', async () => {
+    sheet.edit((tabs) => void tabs.Users!.push(['Bob@Example.com', 'Bob', 'it', '', 'Bob']))
+    await syncNow()
+    const signedIn = await call('POST', '/session', { body: { credential: await google.sign({ email: 'bob@example.com' }) } })
+    expect(signedIn.json.user).toEqual({ name: 'Bob', language: 'it', role: 'member' })
+  })
+
+  it('keeps the rows of a tab that lost most of them, unless asked to remove them', async () => {
+    for (let i = 0; i < 12; i++) await save('POST', '/notes', { bookId: 'AUS-EMM-1815', text: `note ${i}` })
+    await syncNow()
+    sheet.edit((tabs) => void tabs.Notes!.splice(1))
+    await syncNow()
+    expect((await call('GET', '/notes', { token: admin })).json.rows).toHaveLength(12)
+    expect(sheet.tabs[VALIDATION_TAB]!.find((row) => row[0] === 'Notes')).toEqual([
+      'Notes', '', '', '', '12',
+      'this many rows are missing from the tab; they were kept. to remove them, run the sync asking for missing rows to be removed',
+    ])
+
+    await syncNow('?missing=remove')
+    expect((await call('GET', '/notes', { token: admin })).json.rows).toEqual([])
+  })
+
+  it('syncs nothing from a tab that is missing or renamed, and says so', async () => {
+    sheet.edit((tabs) => {
+      tabs['Catalog (old)'] = tabs.Catalog!
+      delete tabs.Catalog
+    })
+    await syncNow()
+    expect((await call('GET', '/books')).json.rows.length).toBeGreaterThan(0)
+    expect(sheet.tabs[VALIDATION_TAB]!.find((row) => row[0] === 'Catalog')![5]).toBe('this tab is missing; nothing was synced')
+  })
+})
+
+describe('a first import', () => {
+  it('builds the database from a sheet that already exists, a batch of rows per run, giving ids to rows without one', async () => {
+    const existing: Cell[][] = Array.from({ length: 25 }, (_, i) => [`Book ${i}`, i < 5 ? `OLD-${i}` : '', 'Some Author', '', 1990 + i, 'English', 'Ada', i % 2 === 0])
+    await start({ Catalog: [CATALOG, ...existing], Users: [USERS, ['bob@example.com', 'Bob', 'en', 'member', 'Bob']] }, 10)
+
+    const rounds = await syncNow()
+    expect(rounds.filter((round) => round.pulled.table === 'books').map((round) => round.pulled.added)).toEqual([10, 10, 5])
+    expect(rounds.at(-1)!.done).toBe(true)
+
+    const books = (await call('GET', '/books')).json.rows
+    expect(books).toHaveLength(25)
+    expect(books.filter((b: any) => b.id.startsWith('OLD-'))).toHaveLength(5)
+    expect(new Set(catalog().slice(1).map((row) => row[1])).size).toBe(25)
+    expect(catalog().slice(1).every((row) => row[1])).toBe(true)
+    expect((await rows('SELECT COUNT(*) AS n FROM snapshot'))[0]!.n).toBe(27)
+    expect((await call('GET', '/users', { token: admin })).json.rows.map((u: any) => u.email).sort()).toEqual([ADMIN, 'bob@example.com'])
+
+    // and a second run finds nothing to do
+    const again = await syncNow()
+    expect(again.every((round) => round.pulled.added === 0 && round.pulled.applied === 0)).toBe(true)
+    // the admin signed in before the import was not on the sheet: the app's copy went there
+    expect(sheet.tabs.Users!.map((row) => row[0])).toEqual(['Email', 'bob@example.com', ADMIN])
+  })
+})
+
+describe('who may start a sync', () => {
+  beforeEach(() => start())
+
+  it('lets in the sync secret and admins, and nobody else', async () => {
+    expect((await call('POST', '/sync', { secret: SECRET })).status).toBe(200)
+    expect((await call('POST', '/sync', { token: admin })).status).toBe(200)
+    expect((await call('POST', '/sync', { secret: 'wrong' })).status).toBe(401)
+    expect((await call('POST', '/sync')).status).toBe(401)
+    const made = await call('POST', '/tokens', { token: admin, body: { name: 'assistant', scope: 'write' } })
+    expect((await call('POST', '/sync', { token: made.json.token })).status).toBe(403)
+  })
+
+  it('says so when google cannot be reached, and when no sheet is connected', async () => {
+    sheet.fail(1)
+    const down = await call('POST', '/sync', { secret: SECRET })
+    expect([down.status, down.json.error]).toEqual([502, 'the sheet could not be synced: google answered 503: unavailable'])
+
+    app = library({ verifyGoogleToken: google.verify, sheets: () => null })
+    expect((await call('POST', '/sync', { secret: SECRET })).status).toBe(503)
+    expect((await call('POST', '/sync/visit')).json).toEqual({ ok: true, ran: false })
+  })
+
+  it('can be run by something other than a request, such as a scheduled trigger', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.push(['Emma', '', 'Jane Austen', '', 1815]))
+    const result = await app.sync(env)
+    expect(result!.pulled).toMatchObject({ table: 'books', added: 1 })
+  })
+})
+
+/**
+ * What the sync costs in d1's count of rows, on top of the save or the visit
+ * that started it. A pull reads a table twice over (its rows and their
+ * snapshots), which is why it only runs when the sheet has changed.
+ */
+describe('rows read and written by a sync', () => {
+  it('stays within what each step was measured to cost', async () => {
+    const existing: Cell[][] = Array.from({ length: 200 }, (_, i) => [`Book ${i}`, `B-${String(i).padStart(3, '0')}`, 'Some Author', '', 1900 + (i % 100), 'English', 'Ada', false])
+    await start({ Catalog: [CATALOG, ...existing], Users: [USERS] }, 200)
+    await syncNow()
+    const sync = createSync({ schema, now: () => clock, batch: 200 })
+    const report: Record<string, { read: number; written: number; statements: number; 'sheet calls': number }> = {}
+    const measure = async (name: string, run: (db: ReturnType<typeof counting>) => Promise<unknown>, ceiling: { read: number; written: number }) => {
+      const db = counting(d1(env.DB))
+      sheet.calls.length = 0
+      await run(db)
+      report[name] = { read: db.use.rowsRead, written: db.use.rowsWritten, statements: db.use.statements, 'sheet calls': sheet.calls.length }
+      expect(db.use.rowsRead, `${name}: rows read`).toBeLessThanOrEqual(ceiling.read)
+      expect(db.use.rowsWritten, `${name}: rows written`).toBeLessThanOrEqual(ceiling.written)
+    }
+
+    // saves made through an app with no sheet, so that the only push is the one being measured
+    const withSheet = app
+    const quiet = library({ verifyGoogleToken: google.verify, now: () => clock, sheets: () => null })
+
+    await measure('push with nothing waiting', (db) => sync.push(db, sheet), { read: 1, written: 0 })
+    app = quiet
+    await call('PATCH', '/books/B-007', { token: admin, body: { borrowed: true } })
+    await measure('push after one save', (db) => sync.push(db, sheet), { read: 7, written: 3 })
+    await call('POST', '/books', { token: admin, body: { title: 'One more', author: 'New Author', year: 2026 } })
+    await measure('push after one new row', (db) => sync.push(db, sheet), { read: 5, written: 4 })
+    app = withSheet
+    await syncNow()
+
+    clock = new Date(clock.getTime() + 6 * 60_000)
+    await measure('visit, sheet unchanged', (db) => sync.visit(db, sheet), { read: 4, written: 1 })
+    sheet.edit(() => void (sheetRow('B-007')![0] = 'Book 7, retitled'))
+    clock = new Date(clock.getTime() + 6 * 60_000)
+    await measure('visit, sheet changed: pull of a 201-row tab, one row applied', (db) => sync.visit(db, sheet), { read: 409, written: 4 })
+    console.table(report)
+  })
+})

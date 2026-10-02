@@ -12,8 +12,13 @@
     // the web app's origins, comma-separated
     "ALLOWED_ORIGINS": "http://localhost:5173",
     // emails that are always admins, comma-separated
-    "ADMIN_EMAILS": ""
+    "ADMIN_EMAILS": "",
+    // the id of the google sheet kept in sync, from its address; empty for none
+    "SHEET_ID": ""
   },
+  // two secrets, set with `wrangler secret put`, never written here:
+  //   GOOGLE_SERVICE_ACCOUNT  the service account's key file, as json
+  //   SYNC_SECRET             what the sheet's "sync now" script sends
   "d1_databases": [
     {
       "binding": "DB",

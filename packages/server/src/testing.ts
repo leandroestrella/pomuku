@@ -6,6 +6,8 @@
 import type { GoogleClaims, KeyFetcher } from './auth/google.js'
 import { googleVerifier } from './auth/google.js'
 import { base64url } from './auth/secrets.js'
+import type { Cell } from './sheet/cells.js'
+import type { Range, Sheets } from './sheet/google.js'
 
 /**
  * A fresh, empty d1 database, kept in memory. Needs `wrangler` installed, whose
@@ -76,4 +78,122 @@ export function databaseUse(response: Response): { read: number; written: number
   const header = response.headers.get('server-timing') ?? ''
   const pick = (name: string) => Number(new RegExp(`${name}=(\\d+)`).exec(header)?.[1] ?? 0)
   return { read: pick('read'), written: pick('written'), statements: pick('statements') }
+}
+
+/**
+ * A spreadsheet kept in memory that behaves as google's does where the sync
+ * can tell: values come back without trailing blanks, a missing tab reads as
+ * null, and every change moves the last-changed time on. `tabs` is the sheet
+ * itself; `edit` changes it the way a person would, and `fail` makes the next
+ * calls throw, as google does when it's unreachable.
+ */
+export function memorySheets(initial: Record<string, Cell[][]> = {}) {
+  const tabs: Record<string, Cell[][]> = structuredClone(initial)
+  const calls: string[] = []
+  let clock = 0
+  let failing = 0
+  const touch = () => void clock++
+  const step = (name: string) => {
+    calls.push(name)
+    if (failing > 0) {
+      failing--
+      throw new Error('google answered 503: unavailable')
+    }
+  }
+  const column = (letters: string) => [...letters].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0) - 1
+
+  /** The corners of a range, zero-based, open ends as infinity. */
+  function corners(range: string | undefined) {
+    const [, c1 = '', r1 = '', c2, r2] = /^([A-Z]*)(\d*)(?::([A-Z]*)(\d*))?$/.exec(range ?? '') ?? []
+    const single = c2 === undefined
+    return {
+      top: r1 ? Number(r1) - 1 : 0,
+      left: c1 ? column(c1) : 0,
+      bottom: single ? (r1 ? Number(r1) - 1 : Infinity) : r2 ? Number(r2) - 1 : Infinity,
+      right: single ? (c1 ? column(c1) : Infinity) : c2 ? column(c2) : Infinity,
+    }
+  }
+  const blank = (cell: Cell) => cell === '' || cell === null || cell === undefined
+
+  const sheets: Sheets = {
+    async modifiedTime() {
+      step('modifiedTime')
+      return new Date(Date.UTC(2026, 0, 1) + clock * 1000).toISOString()
+    },
+    async read(ranges: Range[]) {
+      step('read')
+      return ranges.map(({ tab, range }) => {
+        const grid = tabs[tab]
+        if (!grid) return null
+        const { top, left, bottom, right } = corners(range)
+        const rows = grid.slice(top, bottom === Infinity ? undefined : bottom + 1).map((row) => {
+          const cells = row.slice(left, right === Infinity ? undefined : right + 1)
+          while (cells.length && blank(cells[cells.length - 1])) cells.pop()
+          return cells
+        })
+        while (rows.length && rows[rows.length - 1]!.length === 0) rows.pop()
+        return structuredClone(rows)
+      })
+    },
+    async write(data) {
+      if (data.length === 0) return
+      step('write')
+      for (const { tab, range, values } of data) {
+        const grid = tabs[tab]
+        if (!grid) throw new Error(`google answered 400: no tab ${tab}`)
+        const { top, left } = corners(range)
+        values.forEach((row, r) => {
+          while (grid.length <= top + r) grid.push([])
+          row.forEach((cell, c) => {
+            const target = grid[top + r]!
+            while (target.length <= left + c) target.push('')
+            target[left + c] = cell
+          })
+        })
+      }
+      touch()
+    },
+    async append(tab, rows) {
+      if (rows.length === 0) return
+      step('append')
+      tabs[tab]!.push(...structuredClone(rows))
+      touch()
+    },
+    async deleteRows(tab, rowNumbers) {
+      if (rowNumbers.length === 0) return
+      step('deleteRows')
+      for (const row of [...rowNumbers].sort((a, b) => b - a)) tabs[tab]!.splice(row - 1, 1)
+      touch()
+    },
+    async addTab(tab, header) {
+      step('addTab')
+      tabs[tab] = [[...header]]
+      touch()
+    },
+    async clear({ tab, range }) {
+      step('clear')
+      const { top, left, bottom, right } = corners(range)
+      tabs[tab]?.forEach((row, r) => {
+        if (r < top || r > bottom) return
+        row.forEach((_, c) => {
+          if (c >= left && c <= right) row[c] = ''
+        })
+      })
+      touch()
+    },
+  }
+
+  return Object.assign(sheets, {
+    tabs,
+    calls,
+    /** Changes the sheet as a person editing it would. */
+    edit(change: (tabs: Record<string, Cell[][]>) => void) {
+      change(tabs)
+      touch()
+    },
+    /** Makes the next `times` calls fail. */
+    fail(times = 1) {
+      failing = times
+    },
+  })
 }

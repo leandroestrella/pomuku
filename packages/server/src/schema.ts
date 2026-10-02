@@ -88,6 +88,10 @@ export interface Table<C extends Record<string, Column<any>> = Record<string, Co
   label?: (row: any) => string
   read: Access
   write: Exclude<Access, 'public'>
+  /** The id is typed by a person (a user's email), so a sheet row without one can't be given one. */
+  idGiven?: boolean
+  /** Brings an id typed by hand to its one form. */
+  cleanId?: (id: string) => string
 }
 
 type ValueOf<Col> = Col extends Column<infer T, infer R> ? (R extends true ? T : T | null) : never
@@ -138,7 +142,7 @@ export const USER_COLUMNS = {
   role: text('Role', { oneOf: ['member', 'admin'] }),
 } as const
 
-export const SYSTEM_TABLES = ['users', 'sessions', 'tokens', 'history', 'outbox'] as const
+export const SYSTEM_TABLES = ['users', 'sessions', 'tokens', 'history', 'outbox', 'snapshot', 'sync_state', 'sync'] as const
 
 export interface SchemaOptions<T extends Record<string, Omit<Table, 'name'>>> {
   tables: T
@@ -169,6 +173,8 @@ export function defineSchema<const T extends Record<string, Omit<Table, 'name'>>
     label: (row) => row.name || '',
     read: 'admin',
     write: 'admin',
+    idGiven: true,
+    cleanId: (email) => email.trim().toLowerCase(),
   }
   return { tables, users } as Schema<{ [K in keyof T]: T[K] & { name: K & string } }>
 }

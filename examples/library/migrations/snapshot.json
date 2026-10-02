@@ -63,6 +63,14 @@
       "entity_id": "TEXT NOT NULL",
       "op": "TEXT NOT NULL",
       "at": "TEXT NOT NULL"
+    },
+    "snapshot": {
+      "key": "TEXT PRIMARY KEY",
+      "data": "TEXT NOT NULL"
+    },
+    "sync_state": {
+      "key": "TEXT PRIMARY KEY",
+      "value": "TEXT NOT NULL"
     }
   },
   "indexes": {

@@ -42,13 +42,14 @@ each app is its own service: its own backend, database, sheet, secrets and deplo
 
 the app reads and writes only its own database. the sheet stays a complete, editable copy, kept in sync in both directions. nothing runs on a timetable: every sync is started by a request, a save, a visit or the sheet's own menu.
 
-**app → sheet (push).** a write goes into the database and into an outbox table in the same transaction, and the person gets their answer straight away. the outbox is then pushed to the sheet in one batched sheets api call, right after the answer has gone out, so the sheet is a few seconds behind. a push that fails stays in the outbox and goes out with the next one: on the next save, the next visit, or the sheet's "sync now".
+**app → sheet (push).** a write goes into the database and into an outbox table in the same transaction, and the person gets their answer straight away. the outbox is then pushed to the sheet right after the answer has gone out, so the sheet is a few seconds behind. only the cells the app changed are written, so an edit made in the sheet to another cell of the same row isn't lost. a push that fails stays in the outbox and goes out with the next one: on the next save, the next visit, or the sheet's "sync now".
 
-**sheet → app (pull).** a pull runs when the sheet asks for one ("sync now", below) and when someone opens the app and the last pull is more than a few minutes old. it first asks whether the sheet has changed since the last pull, and stops there if it hasn't. otherwise it reads the changed tabs, one tab per run. each row is compared with the snapshot taken at the last sync, so it's clear which side changed what (a three-way merge):
+**sheet → app (pull).** a pull runs when the sheet asks for one ("sync now", below) and when someone opens the app and the last look at the sheet is more than a few minutes old: the web app sends a request of its own for it, so the pull has a request's whole cpu allowance to itself. it first asks whether the sheet has changed since the last pull, and stops there if it hasn't. google only says that the sheet changed, not where, so every tab is then looked at, one tab per run and a hundred changed rows at most per run. each row is compared with the snapshot taken at the last sync, so it's clear which side changed what (a three-way merge):
 
 - a field changed only in the sheet: applied to the database
-- the same field changed on both sides: the app's value wins, and the sheet's value is written to history so nothing is lost silently
-- a row deleted in the sheet: archived, not destroyed
+- the same field changed on both sides: the app's value wins when its change is pushed, and the sheet's value is written to history so nothing is lost silently
+- a row deleted in the sheet: archived, where the table has an archived column; otherwise removed, with its fields kept in history
+- a tab that lost more than half its rows at once: left as it was and reported, unless the sync is asked to remove them, since that's more likely a slip than an intention
 - a new row without an id: gets an id minted and written back to the sheet
 - a value that doesn't validate: skipped and listed on the sheet's validation tab
 
@@ -56,7 +57,7 @@ the sheet's header names are the contract, as they already are today: columns ca
 
 **sync now.** a tiny script bound to the sheet adds a menu to run a pull immediately after a bulk edit, calling the backend's sync endpoint with a shared secret. an on-edit trigger can nudge it automatically. apps script's slowness doesn't matter here: nobody is waiting on it.
 
-**first import.** moving an app onto pomuku starts by building its database from the existing sheet.
+**first import.** moving an app onto pomuku starts by building its database from the existing sheet. it's the same pull, run until every row is in: a row with an id keeps it, a row without one gets one.
 
 **why no timetable.** a scheduled run every minute would retry a failed push sooner, but cloudflare's free plan allows 5 scheduled triggers per account, so five apps at most, and each run would spend the plan's small cpu allowance comparing a sheet that usually hasn't changed. without one, a sheet left stale by a failed push catches up as soon as anyone opens the app or uses the sheet's menu, which are the only moments a stale sheet matters. an app that wants the safety net can still add a trigger.
 

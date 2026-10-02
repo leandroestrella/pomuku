@@ -1,7 +1,7 @@
-import { createApp, type AfterWrite, type AppOptions, type Env } from '@lndrstrll/pomuku-server'
+import { createApp, type AppOptions } from '@lndrstrll/pomuku-server'
 import { schema } from './schema.js'
 
-/** The example app, with the parts a test replaces (the clock, google, what runs after a save) left open. */
+/** The example app, with the parts a test replaces (the clock, google, the sheet) left open. */
 export function library(overrides: Partial<AppOptions<typeof schema>> = {}) {
   return createApp({
     name: 'pomuku-example-library',
@@ -15,10 +15,6 @@ export function library(overrides: Partial<AppOptions<typeof schema>> = {}) {
         const shelved = books.filter((book) => !book.archived)
         return c.json({ ok: true, books: shelved.length, onLoan: shelved.filter((book) => book.borrowed).length })
       })
-    },
-    // where the sheet push goes once it exists
-    afterWrite: async ({ changes }: AfterWrite<Env>) => {
-      console.log(`changed: ${changes.map((change) => `${change.entity}/${change.id}`).join(', ')}`)
     },
     ...overrides,
   })

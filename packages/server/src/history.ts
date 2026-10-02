@@ -8,7 +8,8 @@
  *   delete  every non-empty field of the row that was removed
  */
 
-export type HistoryAction = 'create' | 'update' | 'delete'
+/** `conflict`: a sheet edit that lost to a change made in the app; the entry keeps the sheet's value. */
+export type HistoryAction = 'create' | 'update' | 'delete' | 'conflict'
 
 export interface HistoryEntry {
   at: string

@@ -13,7 +13,7 @@ import { dbName, encode, fromDb, reader } from './sql.js'
 
 /** An error with the http status it should be answered with. */
 export class ApiError extends Error {
-  status: 400 | 401 | 403 | 404 | 409 | 422 | 503
+  status: 400 | 401 | 403 | 404 | 409 | 422 | 502 | 503
   details?: unknown
   constructor(status: ApiError['status'], message: string, details?: unknown) {
     super(message)

@@ -14,6 +14,8 @@ import { d1 } from './db/d1.js'
 import { counting, type Database, type DatabaseUse, type Statement } from './db/types.js'
 import { ApiError, store, type Change, type Store, type Writer } from './rows.js'
 import { randomId, type Access, type Schema, type Table } from './schema.js'
+import { googleSheets, type AccessToken, type Sheets } from './sheet/google.js'
+import { createSync } from './sheet/sync.js'
 
 export interface Env {
   DB?: D1Database
@@ -23,6 +25,12 @@ export interface Env {
   ALLOWED_ORIGINS?: string
   /** Emails that are always admins, comma-separated, so a bad edit of the users table can't lock everyone out. */
   ADMIN_EMAILS?: string
+  /** The id of the google sheet kept in sync, from its address. Without it, nothing is synced. */
+  SHEET_ID?: string
+  /** The service account's key file, as json. The sheet has to be shared with its email. */
+  GOOGLE_SERVICE_ACCOUNT?: string
+  /** What the sheet's "sync now" script sends to be let in. */
+  SYNC_SECRET?: string
 }
 
 export type Actor =
@@ -71,6 +79,12 @@ export interface AppOptions<S extends Schema, E extends Env = Env> {
   /** How long a sign-in lasts. */
   sessionDays?: number
   verifyGoogleToken?: TokenVerifier
+  /** The sheet to keep in sync; google's, from the settings, when left out. Null for none. */
+  sheets?: (env: E) => Sheets | null
+  /** How old the last look at the sheet has to be before a visit takes another. */
+  visitMinutes?: number
+  /** The most rows a push sends, and the most changed rows a pull applies, in one run. */
+  syncBatch?: number
   now?: () => Date
 }
 
@@ -107,6 +121,38 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     if (!env.DB) throw new ApiError(503, 'the worker has no DB binding')
     return d1(env.DB)
   })
+
+  const sync = createSync({ schema, now, visitMinutes: options.visitMinutes, batch: options.syncBatch })
+  // one client per worker, so that its access token is kept between requests
+  let google: { id: string; sheets: Sheets } | null = null
+  const sheetsOf = (env: E): Sheets | null => {
+    if (options.sheets) return options.sheets(env)
+    if (!env.SHEET_ID || !env.GOOGLE_SERVICE_ACCOUNT) return null
+    if (google?.id !== env.SHEET_ID) {
+      const db = database(env)
+      google = {
+        id: env.SHEET_ID,
+        sheets: googleSheets({
+          spreadsheetId: env.SHEET_ID,
+          account: JSON.parse(env.GOOGLE_SERVICE_ACCOUNT),
+          // kept in the database too: a worker rarely lives the hour a token lasts
+          cache: {
+            get: async () => {
+              const kept = (await db.query<{ value: string }>("SELECT value FROM sync_state WHERE key = 'google-token'")).rows[0]
+              return kept ? (JSON.parse(kept.value) as AccessToken) : null
+            },
+            set: async (token) => {
+              await db.query(
+                "INSERT INTO sync_state (key, value) VALUES ('google-token', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [JSON.stringify(token)],
+              )
+            },
+          },
+        }),
+      }
+    }
+    return google.sheets
+  }
 
   const defer: Tools<S>['defer'] = (c, work) => {
     const running = work().catch((error) => console.error('work after the answer failed:', error))
@@ -171,9 +217,12 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
       `app;dur=${Date.now() - started}, db;dur=${Math.round(use.durationMs * 100) / 100};desc="read=${use.rowsRead} written=${use.rowsWritten} statements=${use.statements}"`,
     )
     const changes = c.var.changes
-    if (changes.length && options.afterWrite && c.res.ok) {
+    if (changes.length && c.res.ok) {
+      // the sheet hears of a save once the answer has gone out
+      const sheets = sheetsOf(c.env)
+      if (sheets) defer(c, () => sync.push(database(c.env), sheets))
       const afterWrite = options.afterWrite
-      defer(c, () => afterWrite({ env: c.env, db: database(c.env), changes }))
+      if (afterWrite) defer(c, () => afterWrite({ env: c.env, db: database(c.env), changes }))
     }
   })
 
@@ -262,10 +311,14 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     ]
     // an admin named in the worker's settings gets their users row on first sign-in
     if (listedAdmin) {
-      statements.unshift({
-        sql: 'INSERT INTO users (id, name, role, rev, updated_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT (id) DO NOTHING',
-        params: [email, decision.name, 'admin', at.toISOString()],
-      })
+      statements.unshift(
+        {
+          sql: 'INSERT INTO users (id, name, role, rev, updated_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT (id) DO NOTHING',
+          params: [email, decision.name, 'admin', at.toISOString()],
+        },
+        // and, the first time, a place in the queue for the sheet
+        { sql: "INSERT INTO outbox (entity, entity_id, op, at) SELECT 'users', ?, 'upsert', ? WHERE changes() > 0", params: [email, at.toISOString()] },
+      )
     }
     await db.batch(statements)
     return c.json({ ok: true, token, expiresAt, user: { name: decision.name, language: decision.language, role: decision.role } }, 201)
@@ -372,6 +425,43 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     return c.json({ ok: true })
   })
 
+  // --- the sheet -------------------------------------------------------------
+
+  const failed = (error: unknown) => new ApiError(502, `the sheet could not be synced: ${error instanceof Error ? error.message : String(error)}`)
+
+  /**
+   * The web app calls this when someone opens it. Open to anyone, and cheap:
+   * it only looks at the sheet when the last look is a few minutes old. Being
+   * a request of its own, a pull has the whole cpu allowance to itself.
+   */
+  api.post('/sync/visit', async (c) => {
+    const sheets = sheetsOf(c.env)
+    if (!sheets) return c.json({ ok: true, ran: false })
+    try {
+      const { ran } = await sync.visit(c.var.db, sheets)
+      return c.json({ ok: true, ran })
+    } catch (error) {
+      throw failed(error)
+    }
+  })
+
+  /**
+   * The sheet's "sync now": sends what's waiting and pulls the next tab. Let
+   * in by the sync secret or as an admin. `done` is false while there's more;
+   * the caller asks again until it's true.
+   */
+  api.post('/sync', async (c) => {
+    const secret = c.req.header('x-sync-secret') ?? ''
+    if (!(c.env.SYNC_SECRET && secret && sameString(secret, c.env.SYNC_SECRET))) allow(c, 'admin', 'write')
+    const sheets = sheetsOf(c.env)
+    if (!sheets) throw new ApiError(503, 'no sheet is connected to this app')
+    try {
+      return c.json({ ok: true, ...(await sync.syncNow(c.var.db, sheets, { removeMissing: c.req.query('missing') === 'remove' })) })
+    } catch (error) {
+      throw failed(error)
+    }
+  })
+
   // --- the app's own endpoints, then its tables --------------------------------
 
   options.routes?.(api, tools)
@@ -417,7 +507,12 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     console.error(error)
     return c.json({ ok: false, error: 'something went wrong on the server' }, 500)
   })
-  return app
+  /** A sync started by something other than a request, such as a scheduled trigger an app adds as a safety net. */
+  const runSync = async (env: E) => {
+    const sheets = sheetsOf(env)
+    return sheets ? sync.syncNow(database(env), sheets) : null
+  }
+  return Object.assign(app, { sync: runSync })
 }
 
 function origins(list: string | undefined): string[] {

@@ -1,0 +1,2 @@
+CREATE TABLE snapshot (key TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);

@@ -62,6 +62,16 @@ const SYSTEM: Snapshot['tables'] = {
     op: 'TEXT NOT NULL',
     at: 'TEXT NOT NULL',
   },
+  // each row's fields as the sheet and the database last agreed on them,
+  // keyed `<table>:<id>`: what tells a sheet edit from an app edit
+  snapshot: {
+    key: 'TEXT PRIMARY KEY',
+    data: 'TEXT NOT NULL',
+  },
+  sync_state: {
+    key: 'TEXT PRIMARY KEY',
+    value: 'TEXT NOT NULL',
+  },
 }
 
 const SYSTEM_INDEXES = {
