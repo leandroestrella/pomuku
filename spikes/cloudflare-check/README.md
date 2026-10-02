@@ -1,6 +1,6 @@
 # cloudflare check
 
-a throwaway hono worker with a d1 database that answers, with numbers, whether cloudflare's free plan can run pomuku's backend. the [host check](../host-check/README.md) found that the shared host can't run node at all, so this is the same question asked of cloudflare. the outcome goes into [architecture](../../docs/architecture.md); afterwards the worker and its database are removed (see [removing it](#removing-it)).
+a throwaway hono worker with a d1 database that answers, with numbers, whether cloudflare's free plan can run pomuku's backend. the [host check](../host-check/README.md) found that the shared host can't run node at all, so this is the same question asked of cloudflare. the outcome is in [architecture](../../docs/architecture.md): the backend goes to cloudflare, and the sync runs without a scheduled trigger. the worker and its database were removed once the numbers were in (see [removing it](#removing-it)); the code stays to repeat the check.
 
 ## what answers what
 
@@ -109,7 +109,7 @@ no request was cut off, even at 105 ms: cloudflare allows occasional overruns an
 
 **d1's daily caps (5 million rows read, 100,000 written):** seeding 1000 rows into two tables counted as 4000 rows written, a save as 3. reading the whole table counts every row, so 5000 full reads of a 1000-row table would reach the read cap; the apps' device copies keep full reads rare.
 
-**the per-minute trigger:** the first run came about 15 minutes after the first deploy, then ran with outcome ok. gaps over a longer stretch still to be read (`ticks`).
+**the per-minute trigger:** the first run came about 15 minutes after the first deploy. over the next hour it ran 61 times, exactly 60 s apart, each starting about 1.07 s after its scheduled time.
 
 **limits found in cloudflare's documentation while measuring:** the free plan allows 5 scheduled triggers per account and 100,000 requests a day. one worker per app with its own trigger fits five apps, not six; beyond that, one scheduling worker would have to call the others, or the account moves to the paid plan.
 

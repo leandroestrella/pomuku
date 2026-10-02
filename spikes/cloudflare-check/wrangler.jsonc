@@ -13,7 +13,7 @@
       "binding": "DB",
       "database_name": "pomuku-cloudflare-check",
       // filled in from `npx wrangler d1 create pomuku-cloudflare-check`
-      "database_id": "c039622a-8f37-4fcc-9b7e-6ec8d2b4310a"
+      "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ]
 }
