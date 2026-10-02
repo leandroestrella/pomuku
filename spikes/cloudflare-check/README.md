@@ -79,7 +79,39 @@ a median gap of 60 s with none much longer means the trigger runs every minute.
 
 ## results
 
-not measured yet.
+### 2 october 2026: free plan, measured from italy (served from milan)
+
+the worker and its d1 database (region: eastern europe) on a new free account, at a `workers.dev` address. every request opened a fresh connection, which alone costs about 75 ms (dns, connect, tls).
+
+**request time, 1000 rows of 20 columns in the table (20 requests each):**
+
+| request | total, median (min–max) | inside the worker | d1 rows |
+| --- | --- | --- | --- |
+| health check | 102 ms (97–129) | 0–1 ms | none |
+| one row | 124 ms (107–140) | 10 ms | 1 read |
+| the whole table (717 KB of json) | 216 ms (194–243) | 20 ms | 1000 read |
+| a save (row and outbox entry) | 131 ms (117–157) | 26 ms | 2 read, 3 written |
+
+for comparison, the apps script backends answer their health check in 1.5 s on a good day and 8–60 s on a bad one.
+
+**cpu time, as cloudflare logged it (the free plan allows 10 ms per request):**
+
+| rows in the table | whole table | compare a sheet with the database | sheet size |
+| --- | --- | --- | --- |
+| 500 | 3–5 ms | 6–11 ms | 272 KB |
+| 1000 | 7 ms | 15–31 ms | 545 KB |
+| 2000 | 21 ms | 28–41 ms | 1.1 MB |
+| 5000 | 29–36 ms | 45–105 ms | 2.8 MB |
+
+a health check, a single-row read and a save each used 0–2 ms at every size.
+
+no request was cut off, even at 105 ms: cloudflare allows occasional overruns and only ends workers that go over consistently (error 1102). so a pull of more than about 500 rows of this width would run over the limit every time it runs, and can't be relied on as it is. the apps' real sheets are smaller than that today (the largest catalog is about 240 KB of json), but a pull should still skip the comparison when the sheet hasn't changed, and compare one tab per run.
+
+**d1's daily caps (5 million rows read, 100,000 written):** seeding 1000 rows into two tables counted as 4000 rows written, a save as 3. reading the whole table counts every row, so 5000 full reads of a 1000-row table would reach the read cap; the apps' device copies keep full reads rare.
+
+**the per-minute trigger:** the first run came about 15 minutes after the first deploy, then ran with outcome ok. gaps over a longer stretch still to be read (`ticks`).
+
+**limits found in cloudflare's documentation while measuring:** the free plan allows 5 scheduled triggers per account and 100,000 requests a day. one worker per app with its own trigger fits five apps, not six; beyond that, one scheduling worker would have to call the others, or the account moves to the paid plan.
 
 ## removing it
 

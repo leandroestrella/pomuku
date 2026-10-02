@@ -197,6 +197,7 @@ async function ticks() {
   const r = await timed('GET', `${base}/ticks`, secretHeaders)
   const body = json(r)
   if (!body?.rows) return console.log(r.status, r.body.slice(0, 300))
+  if (!body.rows.length) return console.log('no runs recorded yet')
   const times = body.rows.map((t) => Date.parse(t.scheduled)).sort((a, b) => a - b)
   const gaps = times.slice(1).map((t, i) => Math.round((t - times[i]) / 1000))
   const late = body.rows.map((t) => Date.parse(t.ran) - Date.parse(t.scheduled))
