@@ -81,6 +81,8 @@ export interface TableClient<R extends Row> {
   /** Changes some fields. With `rev`, refused (`OutdatedDataError`) if the row was saved since. */
   update(id: string, fields: Partial<Omit<R, keyof Row>>, rev?: number): Promise<Shown<R>>
   remove(id: string, rev?: number): Promise<void>
+  /** Takes a row the backend returned from an endpoint of the app's own, so that the table's copies show it. */
+  keep(row: R): void
 }
 
 export interface TableOptions {
@@ -441,6 +443,7 @@ export function createClient(options: ClientOptions) {
       create: (fields) => save('create', '', fields) as Promise<Shown<R>>,
       update: (id, fields, rev) => save('update', id, fields, rev) as Promise<Shown<R>>,
       remove: (id, rev) => save('remove', id, {}, rev).then(() => undefined),
+      keep: (row) => put(name, row),
     }
   }
 

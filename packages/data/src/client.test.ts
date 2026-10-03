@@ -196,6 +196,22 @@ describe('saves', () => {
     expect(books.peek()![0]).toMatchObject({ year: 1816, rev: 2 })
   })
 
+  it('takes a row an endpoint of the app\'s own returned, so the copies show it', async () => {
+    const mine = client()
+    const books = mine.table<Book>('books')
+    const emma = await books.create({ title: 'Emma', year: 1815 })
+    await books.list()
+    const seen: (number | null)[] = []
+    books.onFresh((rows) => seen.push(rows.find((row) => row.id === emma.id)?.year ?? null))
+
+    // changed behind the table's back, as an endpoint of the app's own would
+    const { row } = await mine.request<{ row: Book }>('PATCH', `/books/${emma.id}`, { year: 1816 })
+    expect(books.peek()!.find((book) => book.id === emma.id)).toMatchObject({ year: 1815 })
+    books.keep(row)
+    expect(books.peek()!.find((book) => book.id === emma.id)).toMatchObject({ year: 1816, rev: 2 })
+    expect(seen).toEqual([1816])
+  })
+
   it('passes on what the backend says is wrong with a row', async () => {
     const error = (await client().table<Book>('books').create({ author: 'Nobody' }).catch((e: unknown) => e)) as ApiError
     expect([error.status, error.message]).toEqual([422, 'title is required'])

@@ -53,4 +53,4 @@ createClient({ baseUrl: 'https://demo.invalid', app: 'library', storage: null, f
 
 ## the app's own endpoints
 
-`client.read(key, path)` reads one and keeps it like a table's (`client.peek(key)`, `client.onFresh(key, …)`); `client.request(method, path, body)` is one request with nothing kept.
+`client.read(key, path)` reads one and keeps it like a table's (`client.peek(key)`, `client.onFresh(key, …)`); `client.request(method, path, body)` is one request with nothing kept. when such a request returns a table's row, `books.keep(row)` puts it in the table's copies.
