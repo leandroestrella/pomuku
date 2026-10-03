@@ -1,6 +1,6 @@
 # architecture
 
-what pomuku is made of, and why. this is a record of decisions taken before any code was written; each section says what's settled and what's still open. the first step, checking that the host can run it, hasn't happened yet.
+what pomuku is made of, and why. this is a record of decisions taken before any code was written; each section says what's settled and what's still open. the first step, checking where the backend can run, is done: the shared host can't run node, and cloudflare's free plan can.
 
 ## why pomuku exists
 
@@ -27,10 +27,10 @@ the same static page on the same host answers in 0.18 s. throwaway one-line scri
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
     U[person] -->|browser| WEB[app's web build<br/>static files]
-    WEB -->|/api/v1| API[app's backend<br/>hono on node]
+    WEB -->|/api/v1| API[app's backend<br/>hono on a cloudflare worker]
     AI[assistant or<br/>other tool] -->|mcp or rest,<br/>access token| API
-    API --> DB[(sqlite)]
-    API -->|outbox, every minute| SYNC[sheet sync]
+    API --> DB[(d1: sqlite)]
+    API -->|after a save,<br/>on a visit| SYNC[sheet sync]
     SYNC <-->|sheets api,<br/>service account| SHEET[(google sheet)]
     ME[you, in the sheet] -->|bulk edits| SHEET
     SHEET -.->|"sync now" menu| API
@@ -40,15 +40,16 @@ each app is its own service: its own backend, database, sheet, secrets and deplo
 
 ## data: a database in the middle, the sheet kept in sync
 
-the app reads and writes only its own database. the sheet stays a complete, editable copy, synced on a cadence in both directions.
+the app reads and writes only its own database. the sheet stays a complete, editable copy, kept in sync in both directions. nothing runs on a timetable: every sync is started by a request, a save, a visit or the sheet's own menu.
 
-**app → sheet (push).** a write goes into the database and into an outbox table in the same transaction, and the person gets their answer straight away. the outbox is pushed to the sheet in one batched sheets api call: right away if the process is still alive, otherwise by a cron call every minute. in the worst case the sheet is about a minute behind.
+**app → sheet (push).** a write goes into the database and into an outbox table in the same transaction, and the person gets their answer straight away. the outbox is then pushed to the sheet right after the answer has gone out, so the sheet is a few seconds behind. only the cells the app changed are written, so an edit made in the sheet to another cell of the same row isn't lost. a push that fails stays in the outbox and goes out with the next one: on the next save, the next visit, or the sheet's "sync now".
 
-**sheet → app (pull).** every few minutes, one call reads every tab. each row is compared with the snapshot taken at the last sync, so it's clear which side changed what (a three-way merge):
+**sheet → app (pull).** a pull runs when the sheet asks for one ("sync now", below) and when someone opens the app and the last look at the sheet is more than a few minutes old: the web app sends a request of its own for it, so the pull has a request's whole cpu allowance to itself. it first asks whether the sheet has changed since the last pull, and stops there if it hasn't. google only says that the sheet changed, not where, so every tab is then looked at, one tab per run and a hundred changed rows at most per run. each row is compared with the snapshot taken at the last sync, so it's clear which side changed what (a three-way merge):
 
 - a field changed only in the sheet: applied to the database
-- the same field changed on both sides: the app's value wins, and the sheet's value is written to history so nothing is lost silently
-- a row deleted in the sheet: archived, not destroyed
+- the same field changed on both sides: the app's value wins when its change is pushed, and the sheet's value is written to history so nothing is lost silently
+- a row deleted in the sheet: archived, where the table has an archived column; otherwise removed, with its fields kept in history
+- a tab that lost more than half its rows at once: left as it was and reported, unless the sync is asked to remove them, since that's more likely a slip than an intention
 - a new row without an id: gets an id minted and written back to the sheet
 - a value that doesn't validate: skipped and listed on the sheet's validation tab
 
@@ -56,20 +57,26 @@ the sheet's header names are the contract, as they already are today: columns ca
 
 **sync now.** a tiny script bound to the sheet adds a menu to run a pull immediately after a bulk edit, calling the backend's sync endpoint with a shared secret. an on-edit trigger can nudge it automatically. apps script's slowness doesn't matter here: nobody is waiting on it.
 
-**first import.** moving an app onto pomuku starts by building its database from the existing sheet.
+**first import.** moving an app onto pomuku starts by building its database from the existing sheet. it's the same pull, run until every row is in: a row with an id keeps it, a row without one gets one.
 
-**if pomuku stops working,** the sheet is at most a minute behind, the daily sheet backups keep running, and the database is a single sqlite file that can be copied anywhere.
+**why no timetable.** a scheduled run every minute would retry a failed push sooner, but cloudflare's free plan allows 5 scheduled triggers per account, so five apps at most, and each run would spend the plan's small cpu allowance comparing a sheet that usually hasn't changed. without one, a sheet left stale by a failed push catches up as soon as anyone opens the app or uses the sheet's menu, which are the only moments a stale sheet matters. an app that wants the safety net can still add a trigger.
 
-## backend: javascript on the host
+**if pomuku stops working,** the sheet is a few seconds behind at most (unless a push had failed since the last visit), the daily sheet backups keep running, and the database can be exported as a sqlite file.
 
-decided: [hono](https://hono.dev) on node, run by cpanel's "setup node.js app" on the shared host the apps already use. still to check on the real host: that node 24 is offered, that `node:sqlite` works there, cron every minute, memory and process limits, and how long a cold start takes.
+## backend: javascript on cloudflare workers
 
-- **why javascript:** the apps' backend logic is already javascript, kept in pure functions with unit tests, so most of it moves over instead of being rewritten. types, validation and the data model are shared between the web app and the backend, and everything ships through one package registry.
-- **database:** node's built-in `node:sqlite` (no flag since node 22.13, a release candidate in node 24; nothing to compile), one file per app outside the public web folder. it sits behind a small adapter, so `better-sqlite3`, mysql or cloudflare d1 can replace it.
-- **deploy:** the backend is bundled into a single file with no `node_modules`, uploaded over the same ftps deploy the apps already use, and restarted by touching `tmp/restart.txt`. the app is mounted under `/api` on its own subdomain; apache keeps serving the static web build, so the web app and api share an origin and need no cors.
-- **idle stops:** cpanel's node apps run under passenger, which starts the app on the first request and stops it when idle, so the first request after a quiet spell pays a start-up of roughly a second or two. the sync cron calls the app every minute anyway, which should keep it warm; the host check will measure both.
-- **background work belongs to cron,** not to the request: passenger may pause a process between requests, so anything that must happen (pushing the outbox, pulling the sheet) is also done by the per-minute cron call.
-- **portability:** hono runs unchanged on node, cloudflare workers, bun and deno, so a self-hoster, or pomuku itself later, can run on a vps, docker or workers with no rewrite.
+decided: [hono](https://hono.dev) on cloudflare workers, with d1 (cloudflare's hosted sqlite) as the database, on the free plan. one worker and one database per app.
+
+the first plan was hono on node on the shared host the apps already use. the host turned out to have no way to run node (no cloudlinux, cpanel's application manager switched off, no node installed; only the provider could change that), so the same check was run on cloudflare. both are written up with their numbers: [spikes/host-check](../spikes/host-check/README.md) and [spikes/cloudflare-check](../spikes/cloudflare-check/README.md).
+
+- **why javascript:** the apps' backend logic is already javascript, kept in pure functions with unit tests, so most of it moves over instead of being rewritten. rules the browser also needs (ids, units, validation, the data model) are written once and imported by both sides, where a php backend would need a second copy of each, kept in step by hand. everything ships through one package registry.
+- **how fast:** measured on 2 october 2026 from italy, over a fresh connection each time, with 1000 rows of 20 columns: health check 102 ms, one row 124 ms, the whole table 216 ms, a save with its outbox entry 131 ms (medians).
+- **the cpu limit:** the free plan allows 10 ms of cpu per request. reads and saves used 0–7 ms. comparing a sheet with the database used 6–11 ms at 500 rows and 15–31 ms at 1000, and wasn't cut off (cloudflare tolerates occasional overruns, and ends workers that go over consistently). so a pull has to stay small: skip it when the sheet hasn't changed, and compare one tab per run. if an app's sheets outgrow that, the paid plan (about $5 a month for the account) lifts the limit.
+- **the daily caps:** d1's free plan allows 5 million rows read and 100,000 written a day, and fails queries until midnight utc beyond that; workers allow 100,000 requests a day. a save counts as 3 rows written; reading a whole table counts every row, which the apps' device copies keep rare.
+- **database:** d1 behind a small adapter, so `node:sqlite`, `better-sqlite3` or mysql can replace it on another host.
+- **work after the answer:** a worker can keep working once the response has gone out, which is how a save pushes to the sheet without making anyone wait.
+- **address:** a worker gets a `workers.dev` address for free. serving the api from the app's own domain needs the domain's dns moved to cloudflare; until then the web app, still served from the shared host, calls the api across origins, with cors and tokens instead of cookies.
+- **portability:** hono runs unchanged on node, cloudflare workers, bun and deno, so a self-hoster, or pomuku itself later, can run on a vps or docker with no rewrite.
 
 alternatives considered:
 
@@ -77,8 +84,8 @@ alternatives considered:
 | --- | --- |
 | keep apps script and cache harder | the first load and every save still wait on apps script |
 | a server calling the sheets api directly, with no database | reliable, but 0.3–1 s per call, a quota of 60 reads per minute per user, and google plans to charge for over-quota use |
-| php on the same host | the logic would be rewritten in php, and the project would live in two languages for good; fine on shared hosting otherwise |
-| cloudflare workers and d1 | fast and free, but a new vendor, custom domains need the dns moved, and d1's free tier stops answering until midnight utc once a daily cap is hit |
+| hono on node on the shared host | the host can't run node, and only the provider could enable it |
+| php on the shared host | fast there (0.14–0.28 s with sqlite), on a host already paid for, with no plan limits; but the logic would be rewritten in php, and every rule the browser also needs would live in two languages for good |
 | supabase | the free tier pauses a project after 7 days without use, a bad fit for household apps that sit idle |
 | firebase | syncing to the sheet needs cloud functions, which need a paid plan |
 
@@ -105,19 +112,19 @@ an app is one service: one backend, one database, one sheet, one deploy. its sig
 
 every repo is public, so anyone can clone one app and run their own copy.
 
-**pomuku** (this repo) publishes packages to npm:
+**pomuku** (this repo) publishes packages to npm under the `@lndrstrll` scope, each named `@lndrstrll/pomuku-<package>`. the scope is a personal one that other projects can publish under too, which is why every package carries the `pomuku-` prefix:
 
 | package | what it holds |
 | --- | --- |
-| ui | shadcn components, theme tokens (each app overrides colours, font, mascot), loading, busy and retry states, layout shell |
-| auth | sign-in on the web: provider, remembered account, sign-in wall |
-| data | api client: device copies, background refresh, read retries, outdated-data refusal, offline save queue |
-| i18n | setup and shared strings in english, italiano and español |
-| server | the backend core: hono app factory, database adapter, sign-in, access tokens, history, sheet sync, images, backups, openapi, mcp |
-| config | shared tsconfig, lint, test and build presets |
+| [ui](../packages/ui/README.md) | shadcn components, theme tokens (each app overrides colours, font, mascot), loading, busy and retry states, layout shell |
+| [auth](../packages/auth/README.md) | sign-in on the web: provider, remembered account, sign-in wall |
+| [data](../packages/data/README.md) | api client: device copies, background refresh, read retries, outdated-data refusal, offline save queue |
+| [i18n](../packages/i18n/README.md) | setup and shared strings in english, italiano and español |
+| [server](../packages/server/README.md) | the backend core: hono app factory, database adapter, sign-in, access tokens, history, sheet sync, images, backups, openapi, mcp |
+| [config](../packages/config/README.md) | shared tsconfig, lint, test and build presets |
 | create-app | the template a new app starts from |
 
-it also holds an example app that the packages are tested against.
+it also holds [an example app](../examples/library), a backend and a web app, that the packages are tested against.
 
 **an app's repo** holds only what makes it itself: its schema (tables, sheet tabs, columns, ids, validation), its own endpoints, its pages, theme, mascot and words, its deploy settings with every value left blank, and a "deploy your own" readme.
 
@@ -132,7 +139,7 @@ why not one repo for everything: a stranger who wants their own cibetti should b
 
 ## order of work
 
-1. check the host can run it (a throwaway node app on cpanel, measured)
+1. check where the backend can run (done: [spikes/host-check](../spikes/host-check/README.md), [spikes/cloudflare-check](../spikes/cloudflare-check/README.md))
 2. the server core, the sheet sync and the web packages, tested against the example app
 3. georgie first: the simplest schema, already public, and slow today. run both backends side by side and compare before switching; keep apps script as a fallback for a while
 4. then linkulino, cibetti and flax. cibetti and flax have always been private, so each gets a secret scan of its full history before going public
@@ -140,7 +147,7 @@ why not one repo for everything: a stranger who wants their own cibetti should b
 
 ## still open
 
-- the npm scope the packages are published under
 - whether mcp clients will need oauth, or access tokens are enough
-- what replaces sqlite if the host can't run `node:sqlite` (`better-sqlite3` or mysql)
-- whether the sheet's on-edit trigger is worth having, or the "sync now" menu and the cadence are enough
+- whether the api moves to the apps' own domain (the dns goes to cloudflare) or stays on `workers.dev`
+- whether the web builds move to cloudflare too, or stay on the shared host
+- whether the sheet's on-edit trigger is worth having, or the "sync now" menu and the pull on a visit are enough

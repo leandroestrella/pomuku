@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "pomuku-example-library",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  // keeps each request's cpu time and outcome in the dashboard's logs
+  "observability": { "enabled": true },
+  "vars": {
+    // the google sign-in client id of the web app
+    "GOOGLE_CLIENT_ID": "",
+    // the web app's origins, comma-separated
+    "ALLOWED_ORIGINS": "http://localhost:5173",
+    // emails that are always admins, comma-separated
+    "ADMIN_EMAILS": "",
+    // the id of the google sheet kept in sync, from its address; empty for none
+    "SHEET_ID": ""
+  },
+  // two secrets, set with `wrangler secret put`, never written here:
+  //   GOOGLE_SERVICE_ACCOUNT  the service account's key file, as json
+  //   SYNC_SECRET             what the sheet's "sync now" script sends
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pomuku-example-library",
+      // filled in from `npx wrangler d1 create pomuku-example-library`
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

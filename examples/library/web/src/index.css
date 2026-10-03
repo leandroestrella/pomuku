@@ -1,0 +1,13 @@
+@import 'tailwindcss';
+@import '@lndrstrll/pomuku-ui/theme.css';
+@import '@lndrstrll/pomuku-auth/tailwind.css';
+@import '@lndrstrll/pomuku-ui/font-geist.css';
+
+/* what makes this app itself: a green where the shared theme is black */
+:root {
+  --primary: oklch(0.45 0.12 155);
+  --ring: oklch(0.6 0.1 155);
+}
+.dark {
+  --primary: oklch(0.8 0.12 155);
+}

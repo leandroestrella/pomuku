@@ -1,0 +1,22 @@
+{
+  "name": "pomuku-host-check",
+  "private": true,
+  "description": "a throwaway hono app that measures whether cpanel's node.js apps can run pomuku's backend",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "build": "node scripts/build.mjs",
+    "deploy": "npm run build && sh scripts/deploy.sh",
+    "measure": "node scripts/measure.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.3",
+    "hono": "^4.13.11"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

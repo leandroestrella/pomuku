@@ -1,0 +1,38 @@
+{
+  "name": "@lndrstrll/pomuku-i18n",
+  "version": "0.1.0",
+  "description": "pomuku's translations setup: i18next in english, italiano and español, with the strings every app shares",
+  "license": "MIT",
+  "author": "leandro estrella",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leandroestrella/pomuku.git",
+    "directory": "packages/i18n"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "i18next": "^26.3.6",
+    "i18next-browser-languagedetector": "^8.2.1",
+    "react-i18next": "^17.0.9"
+  },
+  "peerDependencies": {
+    "react": "^19"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "@cloudflare/workers-types",
+      "node"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "paths": {
+      "@lndrstrll/pomuku-server": [
+        "../../packages/server/src/index.ts"
+      ],
+      "@lndrstrll/pomuku-server/schema": [
+        "../../packages/server/src/schema.ts"
+      ],
+      "@lndrstrll/pomuku-server/testing": [
+        "../../packages/server/src/testing.ts"
+      ]
+    }
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "web"
+  ]
+}

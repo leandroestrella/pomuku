@@ -1,0 +1,52 @@
+{
+  "name": "@lndrstrll/pomuku-server",
+  "version": "0.1.0",
+  "description": "pomuku's backend core: a hono app built from an app's schema, with a database adapter, migrations, google sign-in, access tokens, a history log and a two-way sync with a google sheet",
+  "license": "MIT",
+  "author": "leandro estrella",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leandroestrella/pomuku.git",
+    "directory": "packages/server"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "sheet-script"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "default": "./dist/schema.js"
+    },
+    "./node": {
+      "types": "./dist/db/node-sqlite.d.ts",
+      "default": "./dist/db/node-sqlite.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "bin": {
+    "pomuku-migrations": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.13.12"
+  }
+}

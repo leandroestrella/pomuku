@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pomuku-cloudflare-check",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  // keeps each request's cpu time and outcome in the dashboard's logs
+  "observability": { "enabled": true },
+  // one of the questions: does a per-minute trigger run on the free plan?
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pomuku-cloudflare-check",
+      // filled in from `npx wrangler d1 create pomuku-cloudflare-check`
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}
