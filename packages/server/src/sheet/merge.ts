@@ -57,7 +57,19 @@ export interface PullPlan {
   more: boolean
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/**
+ * Whether two values of a field are the same. Most are text, numbers or
+ * nothing, told apart at once; only lists and json are compared by their text.
+ * A pull compares every cell of a tab, so this runs thousands of times inside
+ * the little cpu a request gets.
+ */
+export function same(a: unknown, b: unknown): boolean {
+  const x = a ?? null
+  const y = b ?? null
+  if (x === y) return true
+  if (x === null || y === null || typeof x !== 'object' || typeof y !== 'object') return false
+  return JSON.stringify(x) === JSON.stringify(y)
+}
 const shown = (cell: Cell) => (cell === null || cell === undefined ? '' : String(cell))
 
 export function planPull({ table, values, rows, base, limit }: PullInput): PullPlan {

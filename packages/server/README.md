@@ -50,6 +50,20 @@ export default createApp({
 
 [examples/library](../../examples/library) is this app in full, with its tests.
 
+`defineSchema` takes two more things, for a sheet that was there before the app:
+
+```ts
+export const schema = defineSchema({
+  tables: { books },
+  // the users tab's own header for name, language or role
+  userHeaders: { name: 'Owner' },
+  // tabs that aren't tables (no id column: option lists, a grouped outline), kept whole
+  tabs: { zones: 'Zones', lists: 'Lists' },
+})
+```
+
+a tab kept whole is only ever read from the sheet, in its turn of a pull, and an endpoint of the app's own makes sense of it: `await tab(c, 'zones')` gives its rows of cells, the header row first, as the last pull found them.
+
 ## what the app answers
 
 everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok: false, error, details? }`, and uses real status codes: 400 a body that isn't json, 401 not signed in, 403 not allowed, 404 no such row, 409 an outdated save, 422 a row that doesn't validate.
@@ -66,7 +80,7 @@ everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok:
 | `POST /<table>` | the table's `write` | adds a row; the id is minted. with an `x-request-id` header, the same request sent again adds nothing and gets the row it made |
 | `PATCH /<table>/:id` | the table's `write` | changes the fields sent; with `rev`, refused if the row was saved since |
 | `DELETE /<table>/:id` | the table's `write` | removes the row; `?rev=` as above |
-| `GET /history` | members | the log, newest first; `?limit=` and `?before=<seq>` |
+| `GET /history` | members | the log, newest first; `?limit=` and `?before=<seq>`. changes to the users table, which name people by email, are shown to admins only |
 | `GET` `POST /users`, `PATCH` `DELETE /users/:email` | admins | the allowlist |
 | `GET` `POST /tokens`, `DELETE /tokens/:id` | admins | access tokens for machines |
 | `POST /sync/visit` | anyone | looks at the sheet if the last look is a few minutes old; the web app calls it when someone opens it |
@@ -104,6 +118,7 @@ each table mirrors a tab of the app's google sheet, column by column, found by h
 | a value that doesn't validate | skipped, and listed on the sheet's `Validation` tab until it's fixed |
 | a tab that lost more than half its rows | kept as it was, and reported; `POST /sync?missing=remove` says it was meant |
 | a tab or an id column missing | nothing is synced from that tab, and it's reported |
+| a tab kept whole changed | what the app keeps of it is replaced; if the tab goes missing, the last copy stays and it's reported |
 
 **a first import** is the same pull: with an empty database and an existing sheet, "sync now" adds every row, a hundred per request, until it's done.
 
@@ -160,10 +175,11 @@ the sync adds its own, after the answer:
 | a visit, the last look recent | 0 | 0 |
 | a visit, the sheet unchanged | 4 | 1 |
 | a pull of one tab | two per row of the table (the row and its snapshot) | 3 per row changed |
+| a pull of a tab kept whole | 2 | 1, or 2 if it changed |
 
 so a save costs about 6 rows written in all, and the free plan's 100,000 a day allow some 16,000 saves.
 
-the plan also allows 10 ms of cpu per request. the sync's own cpu time hasn't been measured on cloudflare yet; the rest was, on 2 october 2026 on the deployed example app, from cloudflare's own logs, with 1000 books in the table (median and highest of 4 to 8 requests each):
+the plan also allows 10 ms of cpu per request. measured on 2 october 2026 on the deployed example app, from cloudflare's own logs, with 1000 books in the table (median and highest of 4 to 8 requests each):
 
 | request | cpu, median | cpu, highest |
 | --- | --- | --- |
@@ -175,6 +191,18 @@ the plan also allows 10 ms of cpu per request. the sync's own cpu time hasn't be
 | the history log, 100 entries | 2 ms | 2 ms |
 | a whole table of 1000 rows | 4 ms | 5 ms |
 | 1000 rows read and counted by an endpoint of the app's own | 3 ms | 8 ms |
+
+the sync was measured on 3 october 2026 on the first real app, against google itself: a sheet whose main tab has 380 rows of 20 columns (about 240 KB as json):
+
+| request | cpu | rows read | rows written |
+| --- | --- | --- | --- |
+| a save with the push that follows it | 9 ms, 12 at most | 3, then 5–7 | 3, then 3–4 |
+| a visit, the last look recent | 0 ms | 0 | 0 |
+| a pull of the 380-row tab, nothing changed | 20–23 ms | 764 | 1 |
+| a pull of a small tab, or of a tab kept whole | 3–9 ms | 4–7 | 1 |
+| a first import, 100 rows added per request | 18–38 ms | up to 603 | 5 per row |
+
+a pull of the large tab takes twice the 10 ms the plan allows. cloudflare let every one of them finish (it tolerates occasional overruns, and ends workers that go over consistently), and a pull only runs when the sheet has changed; but an app whose sheet is edited often, or whose tabs are larger, should expect to need the paid plan or a pull that compares fewer rows per request. a first import is five requests of that size, once.
 
 a whole-table read is the one that grows with the app's data: about 4 ms per 1000 rows of 8 columns, so a table several times that size, or much wider, needs measuring before it's read in one request. [examples/library/scripts/cpu.mjs](../../examples/library/scripts/cpu.mjs) repeats the measurement.
 

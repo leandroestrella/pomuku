@@ -197,6 +197,13 @@ describe('rows', () => {
     expect(older[0].changes).toBe('title: 1984; author: George Orwell; year: 1950; languages: English')
   })
 
+  it('shows changes to the allowlist, which name people by email, to admins only', async () => {
+    const seen = async (token: string) => (await call('GET', '/history?limit=500', { token })).json.entries.map((e: any) => e.entity)
+    expect(await seen(await signIn(ADMIN))).toContain('users')
+    expect(await seen(bob)).not.toContain('users')
+    expect(await seen(bob)).toContain('books')
+  })
+
   it('queues every changed row for the sheet, and hands the changes to the work that runs after the answer', async () => {
     const { results } = await env.DB.prepare("SELECT entity, entity_id, op FROM outbox WHERE entity = 'books' ORDER BY seq").all()
     expect(results).toEqual([

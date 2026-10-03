@@ -110,6 +110,8 @@ export type RowOf<T extends { columns: Record<string, Column<any>> }> = {
 export interface Schema<T extends Record<string, Table> = Record<string, Table>> {
   tables: T
   users: Table
+  /** Tabs kept whole, as the sheet has them: name → the tab's name in the sheet. */
+  tabs: Record<string, string>
 }
 
 const NAME = /^[a-z][a-zA-Z0-9]*$/
@@ -148,6 +150,14 @@ export interface SchemaOptions<T extends Record<string, Omit<Table, 'name'>>> {
   tables: T
   /** Extra columns on the users table, next to name, language and role. */
   userColumns?: Record<string, Column<any>>
+  /** The users tab's own headers for name, language or role, where the sheet calls them something else. */
+  userHeaders?: Partial<Record<keyof typeof USER_COLUMNS, string>>
+  /**
+   * Tabs that aren't tables: no id column, laid out however suits a person
+   * (option lists, a grouped outline). Each is kept whole, cell by cell, and
+   * only ever read from the sheet; the app's own endpoints make sense of it.
+   */
+  tabs?: Record<string, string>
 }
 
 export function defineSchema<const T extends Record<string, Omit<Table, 'name'>>>(
@@ -162,8 +172,14 @@ export function defineSchema<const T extends Record<string, Omit<Table, 'name'>>
   for (const key of Object.keys(options.userColumns ?? {})) {
     if (key in USER_COLUMNS) throw new Error(`users already has a "${key}" column`)
   }
-  const userColumns = { ...USER_COLUMNS, ...options.userColumns }
+  const renamed = Object.fromEntries(
+    Object.entries(USER_COLUMNS).map(([key, column]) => [key, { ...column, header: options.userHeaders?.[key as keyof typeof USER_COLUMNS] ?? column.header }]),
+  )
+  const userColumns = { ...renamed, ...options.userColumns }
   checkNames('users', userColumns)
+  for (const name of Object.keys(options.tabs ?? {})) {
+    if (!NAME.test(name)) throw new Error(`tab name "${name}" must be letters and digits, starting with a lowercase letter`)
+  }
   const users: Table = {
     name: 'users',
     tab: 'Users',
@@ -176,7 +192,7 @@ export function defineSchema<const T extends Record<string, Omit<Table, 'name'>>
     idGiven: true,
     cleanId: (email) => email.trim().toLowerCase(),
   }
-  return { tables, users } as Schema<{ [K in keyof T]: T[K] & { name: K & string } }>
+  return { tables, users, tabs: { ...options.tabs } } as Schema<{ [K in keyof T]: T[K] & { name: K & string } }>
 }
 
 // --- validation -------------------------------------------------------------

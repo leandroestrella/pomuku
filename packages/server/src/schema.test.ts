@@ -57,6 +57,15 @@ describe('defineSchema', () => {
     expect(schema.users.idHeader).toBe('Email')
   })
 
+  it('takes the users tab\'s own headers, and tabs kept whole', () => {
+    const schema = defineSchema({ tables: { books }, userHeaders: { name: 'Owner' }, tabs: { shelves: 'Shelves' } })
+    expect(schema.users.columns.name!.header).toBe('Owner')
+    expect(schema.users.columns.role!.header).toBe('Role')
+    expect(schema.tabs).toEqual({ shelves: 'Shelves' })
+    expect(defineSchema({ tables: { books } }).tabs).toEqual({})
+    expect(() => defineSchema({ tables: { books }, tabs: { 'my shelves': 'Shelves' } })).toThrow(/tab name/)
+  })
+
   it('refuses names that would not be safe as sql, and names it uses itself', () => {
     expect(() => defineSchema({ tables: { 'my books': books } })).toThrow(/table name/)
     expect(() => defineSchema({ tables: { history: books } })).toThrow(/pomuku's own/)

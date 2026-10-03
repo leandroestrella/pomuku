@@ -15,7 +15,8 @@ import { counting, type Database, type DatabaseUse, type Statement } from './db/
 import { ApiError, store, type Change, type Store, type Writer } from './rows.js'
 import { randomId, type Access, type Schema, type Table } from './schema.js'
 import { googleSheets, type AccessToken, type Sheets } from './sheet/google.js'
-import { createSync } from './sheet/sync.js'
+import type { Cell } from './sheet/cells.js'
+import { createSync, readTab } from './sheet/sync.js'
 
 export interface Env {
   DB?: D1Database
@@ -51,6 +52,8 @@ type AnyContext = Context<AppEnv<any>>
 export interface Tools<S extends Schema> {
   /** Reads and writes of one of the schema's tables, as whoever is making the request. */
   store: <K extends keyof S['tables'] & string>(c: AnyContext, table: K) => Store<S['tables'][K]>
+  /** One of the schema's tabs kept whole, as the last pull found it: rows of cells, the header row first. */
+  tab: (c: AnyContext, name: string) => Promise<Cell[][]>
   /** Refuses the request (401 or 403) unless whoever is making it may read or write at this level. */
   allow: (c: AnyContext, level: Access, action: 'read' | 'write') => void
   /** Runs work once the answer has gone out, so nobody waits on it. */
@@ -183,6 +186,7 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
 
   const tools: Tools<S> = {
     store: (c, name) => storeOf(c, schema.tables[name] as S['tables'][typeof name]),
+    tab: (c, name) => readTab(c.var.db, name),
     allow,
     defer,
   }
@@ -390,9 +394,12 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     allow(c, options.historyAccess ?? 'member', 'read')
     const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 100) || 100, 1), 500)
     const before = Number(c.req.query('before')) || Number.MAX_SAFE_INTEGER
+    // a users entry names someone by their email, which only admins ever see
+    const actor = c.var.actor
+    const everyone = actor?.kind === 'person' && actor.role === 'admin' ? '' : "AND entity != 'users'"
     const result = await c.var.db.query(
       `SELECT seq, at, actor, actor_kind AS actorKind, action, entity, entity_id AS entityId, label, changes
-       FROM history WHERE seq < ? ORDER BY seq DESC LIMIT ?`,
+       FROM history WHERE seq < ? ${everyone} ORDER BY seq DESC LIMIT ?`,
       [before, limit],
     )
     return c.json({ ok: true, entries: result.rows })

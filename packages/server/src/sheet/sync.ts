@@ -20,7 +20,7 @@ import { randomId, uniqueId, type Schema, type Table } from '../schema.js'
 import { dbName, encode, reader } from '../sql.js'
 import { columnLetter, headerIndex, readCell, toCell, type Cell } from './cells.js'
 import type { Range, Sheets } from './google.js'
-import { planPull, type Issue } from './merge.js'
+import { planPull, same, type Issue } from './merge.js'
 
 export const VALIDATION_TAB = 'Validation'
 const VALIDATION_HEADER = ['Tab', 'Row', 'ID', 'Column', 'Value', 'Problem']
@@ -69,9 +69,16 @@ export interface SyncOptions {
 }
 
 const EMPTY: SyncState = { marker: null, pending: [], pendingModified: null, pendingSeen: null, pendingForeign: false, checkedAt: null, issues: {} }
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ')
 const snapshotKey = (table: Table, id: string) => `${table.name}:${id}`
+// a tab kept whole waits its turn in a round next to the tables, under this name
+const TAB = 'tab:'
+
+/** A tab kept whole, as the last pull found it; empty until one has run. */
+export async function readTab(db: Database, name: string): Promise<Cell[][]> {
+  const kept = (await db.query<{ value: string }>('SELECT value FROM sync_state WHERE key = ?', [TAB + name])).rows[0]
+  return kept ? (JSON.parse(kept.value) as Cell[][]) : []
+}
 
 const SAVE_SNAPSHOT = 'INSERT INTO snapshot (key, data) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET data = excluded.data'
 // the same, but only if the statement before it changed a row
@@ -85,6 +92,8 @@ export function createSync(options: SyncOptions) {
   const batch = options.batch ?? 100
   const visitMs = (options.visitMinutes ?? 5) * 60_000
   const tables = new Map<string, Table>([...Object.values(schema.tables), schema.users].map((table) => [table.name, table]))
+  /** Everything a round looks at: each table's tab, then the tabs kept whole. */
+  const round = () => [...tables.keys(), ...Object.keys(schema.tabs ?? {}).map((name) => TAB + name)]
   // when this worker last looked, so that most visits cost nothing at all
   let lookedAt = 0
 
@@ -254,18 +263,35 @@ export function createSync(options: SyncOptions) {
         await db.batch([saveState(state)])
         return result
       }
-      state.pending = [...tables.keys()]
+      state.pending = round()
       state.pendingModified = state.pendingSeen = modified
       state.pendingForeign = false
     } else if (modified !== state.pendingSeen) {
       state.pendingForeign = true
     }
     result.changed = true
-    const table = tables.get(state.pending[0]!)
+    const due = state.pending[0]!
+    const table = tables.get(due)
     let wrote = false
     const statements: Statement[] = []
 
-    if (!table) {
+    if (due.startsWith(TAB)) {
+      // a tab kept whole: no rows to compare, the sheet's cells simply replace what was kept
+      const name = due.slice(TAB.length)
+      const tab = schema.tabs?.[name]
+      result.table = due
+      if (tab) {
+        const [values] = await sheets.read([{ tab }])
+        state.issues[due] = values ? [] : [{ tab, row: 0, id: '', field: '', value: '', problem: 'this tab is missing; what the app last read of it was kept' }]
+        const kept = (await db.query<{ value: string }>('SELECT value FROM sync_state WHERE key = ?', [due])).rows[0]?.value
+        const found = JSON.stringify(values ?? [])
+        if (values && found !== kept) {
+          statements.push({ sql: 'INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', params: [due, found] })
+          result.applied = 1
+        }
+      }
+      state.pending.shift()
+    } else if (!table) {
       state.pending.shift()
     } else {
       result.table = table.name
@@ -395,7 +421,7 @@ export function createSync(options: SyncOptions) {
       // what the round itself wrote to the sheet needn't be pulled back, unless someone else was editing too
       if (state.pendingForeign) {
         // someone was editing while the round went on: what they changed on tabs already looked at is still to be pulled
-        state.pending = [...tables.keys()]
+        state.pending = round()
         state.pendingModified = state.pendingSeen
         state.pendingForeign = false
       } else {

@@ -3,7 +3,7 @@
  * spreadsheet kept in memory standing in for google's. The merge's own cases
  * are tested in the server package; here it's the whole trip, both ways.
  */
-import { counting, createSync, d1, migrate, VALIDATION_TAB, type Cell } from '@lndrstrll/pomuku-server'
+import { counting, createSync, d1, migrate, readTab, VALIDATION_TAB, type Cell } from '@lndrstrll/pomuku-server'
 import { databaseUse, memorySheets, testD1, testGoogle } from '@lndrstrll/pomuku-server/testing'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { schema } from './schema.js'
@@ -339,6 +339,41 @@ describe('who may start a sync', () => {
     sheet.edit((tabs) => void tabs.Catalog!.push(['Emma', '', 'Jane Austen', '', 1815]))
     const result = await app.sync(env)
     expect(result!.pulled).toMatchObject({ table: 'books', added: 1 })
+  })
+})
+
+describe('a tab kept whole', () => {
+  const SHELVES: Cell[][] = [['Room', 'Shelf'], ['Study', 'A'], ['', 'B'], ['Hall', 'C']]
+  const withShelves = { ...schema, tabs: { shelves: 'Shelves' } }
+
+  it('is read as the sheet has it, in its turn of a round, and read again only once the sheet has changed', async () => {
+    await start({ Catalog: [CATALOG], Users: [USERS], Shelves: SHELVES })
+    const db = d1(env.DB)
+    const sync = createSync({ schema: withShelves, now: () => clock })
+    expect(await readTab(db, 'shelves')).toEqual([])
+
+    const turns = []
+    for (let more = true; more; ) {
+      const pulled = await sync.pull(db, sheet)
+      turns.push(pulled.table)
+      more = pulled.more
+    }
+    expect(turns).toEqual(['books', 'notes', 'users', 'tab:shelves'])
+    expect(await readTab(db, 'shelves')).toEqual([['Room', 'Shelf'], ['Study', 'A'], ['', 'B'], ['Hall', 'C']])
+    expect((await sync.pull(db, sheet)).changed).toBe(false)
+
+    sheet.edit((tabs) => void tabs.Shelves!.push(['', 'D']))
+    for (let more = true; more; ) more = (await sync.pull(db, sheet)).more
+    expect(await readTab(db, 'shelves')).toHaveLength(5)
+  })
+
+  it('keeps what it last read when the tab goes missing, and says so', async () => {
+    const db = d1(env.DB)
+    const sync = createSync({ schema: withShelves, now: () => clock })
+    sheet.edit((tabs) => void delete tabs.Shelves)
+    for (let more = true; more; ) more = (await sync.pull(db, sheet)).more
+    expect(await readTab(db, 'shelves')).toHaveLength(5)
+    expect(sheet.tabs[VALIDATION_TAB]!.slice(1)).toEqual([['Shelves', '', '', '', '', 'this tab is missing; what the app last read of it was kept']])
   })
 })
 
