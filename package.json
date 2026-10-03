@@ -18,7 +18,8 @@
     "test": "vitest run",
     "typecheck": "npm run build && npm run typecheck --workspaces --if-present",
     "lint": "oxlint packages examples",
-    "release": "npm run build && npm test && npm publish -w packages/i18n -w packages/data -w packages/config -w packages/server -w packages/ui -w packages/auth"
+    "release": "npm run build && npm run check:packages && npm test && npm publish -w packages/i18n -w packages/data -w packages/config -w packages/server -w packages/ui -w packages/auth",
+    "check:packages": "node scripts/check-packages.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261002.1",

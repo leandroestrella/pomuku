@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useBusy } from '../BusyProvider'
+import { useBusy } from '../BusyProvider.js'
 
 /**
  * One place for what a save goes through: its own busy and error, plus the

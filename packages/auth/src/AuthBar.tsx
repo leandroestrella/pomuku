@@ -1,7 +1,7 @@
 import { Button, GlyphButton } from '@lndrstrll/pomuku-ui'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAuth } from './AuthProvider'
+import { useAuth } from './AuthProvider.js'
 
 /**
  * Draws google's own button and clears it on the way out. On its own (with a

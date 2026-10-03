@@ -1,5 +1,5 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import type { Auth, AuthState } from './session'
+import type { Auth, AuthState } from './session.js'
 
 /**
  * The sign-in for react. Google's script is not loaded with the page: loading

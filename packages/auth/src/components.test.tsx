@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ADMIN, memoryStorage, testBackend, type TestBackend } from '../../../examples/library/src/testing.js'
-import { AuthBar, AuthProvider, createAuth, Private, useAuth } from './index'
+import { AuthBar, AuthProvider, createAuth, Private, useAuth } from './index.js'
 
 let backend: TestBackend
 beforeAll(async () => {

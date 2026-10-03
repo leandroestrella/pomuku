@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
-import { Button } from './components/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip'
-import { cn } from './lib/utils'
+import { Button } from './components/button.js'
+import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip.js'
+import { cn } from './lib/utils.js'
 
 /**
  * A button that shows an emoji in place of its word: ✏️ edit, 💾 save,

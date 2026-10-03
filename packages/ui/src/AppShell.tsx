@@ -1,12 +1,12 @@
 import { Slot } from 'radix-ui'
 import { createContext, use, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useBusy } from './BusyProvider'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/tooltip'
-import { useHideOnScroll } from './hooks/useHideOnScroll'
-import { useLoadingAvatarShown } from './hooks/useLoadingAvatarShown'
-import { cn } from './lib/utils'
-import { Mascot } from './Mascot'
+import { useBusy } from './BusyProvider.js'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/tooltip.js'
+import { useHideOnScroll } from './hooks/useHideOnScroll.js'
+import { useLoadingAvatarShown } from './hooks/useLoadingAvatarShown.js'
+import { cn } from './lib/utils.js'
+import { Mascot } from './Mascot.js'
 
 const SubHeaderContext = createContext<HTMLElement | null>(null)
 const ActionSlotContext = createContext<HTMLElement | null>(null)

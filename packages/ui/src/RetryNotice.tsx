@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { GlyphButton } from './GlyphButton'
+import { GlyphButton } from './GlyphButton.js'
 
 /**
  * Shown when a read can't reach the backend. Not the same as an empty or

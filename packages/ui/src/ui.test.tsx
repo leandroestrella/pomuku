@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AppShell, BusyProvider, HeaderAction, LoadingAvatar, LoadingOverlay, Mascot, MascotProvider, NavGlyph, RetryNotice, SubHeader, TooltipProvider, useLoadingAvatarShown, useWriteAction } from './index'
+import { AppShell, BusyProvider, HeaderAction, LoadingAvatar, LoadingOverlay, Mascot, MascotProvider, NavGlyph, RetryNotice, SubHeader, TooltipProvider, useLoadingAvatarShown, useWriteAction } from './index.js'
 
 afterEach(cleanup)
 const i18n = createI18n({ app: 'test', resources: { en: {}, it: {}, es: {} }, language: 'it' })
