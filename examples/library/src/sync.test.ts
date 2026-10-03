@@ -288,6 +288,14 @@ describe('an edit in the sheet reaches the app', () => {
   })
 })
 
+describe('a sheet with nothing wrong in it', () => {
+  it('is not written to by a pull: an empty validation tab is left alone', async () => {
+    await start({ Catalog: [CATALOG, ['Emma', 'AUS-EMM-1815', 'Jane Austen', '', 1815]], Users: [USERS], [VALIDATION_TAB]: [['Tab', 'Row', 'ID', 'Column', 'Value', 'Problem']] })
+    await syncNow()
+    expect(sheet.calls.filter((name) => name === 'clear' || name === 'write' || name === 'addTab')).toEqual([])
+  })
+})
+
 describe('a first import', () => {
   it('builds the database from a sheet that already exists, a batch of rows per run, giving ids to rows without one', async () => {
     const existing: Cell[][] = Array.from({ length: 25 }, (_, i) => [`Book ${i}`, i < 5 ? `OLD-${i}` : '', 'Some Author', '', 1990 + i, 'English', 'Ada', i % 2 === 0])

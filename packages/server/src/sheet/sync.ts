@@ -253,7 +253,9 @@ export function createSync(options: SyncOptions) {
   async function pull(db: Database, sheets: Sheets, request: { always?: boolean; removeMissing?: boolean } = {}): Promise<PullResult> {
     const result: PullResult = { changed: false, applied: 0, added: 0, removed: 0, issues: 0, more: false }
     const state = await loadState(db)
-    const issuesBefore = JSON.stringify(state.issues)
+    // the problems themselves, whichever tabs they're filed under: a tab looked at for the first time and found clean changes nothing
+    const listed = () => JSON.stringify(Object.values(state.issues).flat())
+    const issuesBefore = listed()
     const at = now().toISOString()
     const modified = await sheets.modifiedTime()
     state.checkedAt = at
@@ -411,7 +413,7 @@ export function createSync(options: SyncOptions) {
       }
     }
 
-    const issuesChanged = JSON.stringify(state.issues) !== issuesBefore
+    const issuesChanged = listed() !== issuesBefore
     if (issuesChanged) {
       await writeIssues(sheets, state.issues)
       wrote = true
