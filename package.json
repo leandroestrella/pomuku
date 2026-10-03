@@ -17,7 +17,8 @@
     "build": "npm run build -w packages/i18n && npm run build -w packages/data && npm run build -w packages/server && npm run build -w packages/ui && npm run build -w packages/auth",
     "test": "vitest run",
     "typecheck": "npm run build && npm run typecheck --workspaces --if-present",
-    "lint": "oxlint packages examples"
+    "lint": "oxlint packages examples",
+    "release": "npm run build && npm test && npm publish -w packages/i18n -w packages/data -w packages/config -w packages/server -w packages/ui -w packages/auth"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261002.1",
