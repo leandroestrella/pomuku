@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/pomuku-data",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "pomuku's api client for the web apps: copies kept on the device, shown at once and refreshed in the background, outdated saves refused, and saves queued while offline",
   "license": "MIT",
   "author": "leandro estrella",

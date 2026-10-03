@@ -1,5 +1,5 @@
 import { createContext, use, type ReactNode } from 'react'
-import { cn } from './lib/utils'
+import { cn } from './lib/utils.js'
 
 /**
  * An app's mascot, in the sizes it's drawn at. `still` is the only one an app

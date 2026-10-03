@@ -1,8 +1,8 @@
 import { GlyphButton, LoadingAvatar, Mascot } from '@lndrstrll/pomuku-ui'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAuth } from './AuthProvider'
-import type { Role } from './session'
+import { useAuth } from './AuthProvider.js'
+import type { Role } from './session.js'
 
 /**
  * What a private page shows in place of itself. A page puts this up instead of

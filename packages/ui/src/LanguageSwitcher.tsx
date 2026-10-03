@@ -1,7 +1,7 @@
 import { LANGUAGES, type LanguageCode } from '@lndrstrll/pomuku-i18n'
 import { useTranslation } from 'react-i18next'
-import { Button } from './components/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/dropdown-menu'
+import { Button } from './components/button.js'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/dropdown-menu.js'
 
 /**
  * A flag menu to change the language. The choice is kept on the device; pass

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { useBusy } from './BusyProvider'
-import { useCountAsLoadingAvatar } from './hooks/useLoadingAvatarShown'
-import { Mascot } from './Mascot'
+import { useBusy } from './BusyProvider.js'
+import { useCountAsLoadingAvatar } from './hooks/useLoadingAvatarShown.js'
+import { Mascot } from './Mascot.js'
 
 /** Three dots that blink in turn, to say something is under way. */
 export function LoadingDots() {

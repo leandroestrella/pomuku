@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/pomuku-ui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "pomuku's shared interface: shadcn components, theme tokens each app overrides, the loading, busy and retry states, and the page shell",
   "license": "MIT",
   "author": "leandro estrella",
@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.9",
-    "@lndrstrll/pomuku-i18n": "^0.1.0",
+    "@lndrstrll/pomuku-i18n": "^0.1.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

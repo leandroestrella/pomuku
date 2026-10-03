@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/pomuku-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "pomuku's backend core: a hono app built from an app's schema, with a database adapter, migrations, google sign-in, access tokens, a history log and a two-way sync with a google sheet",
   "license": "MIT",
   "author": "leandro estrella",
