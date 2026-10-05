@@ -16,9 +16,21 @@ export function dayOfSerial(serial: number): string {
   return new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86_400_000).toISOString().slice(0, 10)
 }
 
+/** `YYYY-MM-DD` as a sheet's day count: what a date cell holds. */
+export function serialOfDay(day: string): number {
+  return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000)
+}
+
+/**
+ * A value as the cell that holds it. A day is the sheet's own day count, so
+ * the cell is a date a person can sort, filter and reckon with, not text that
+ * looks like one.
+ */
 export function toCell(column: Column<any>, value: unknown): string | number | boolean {
   if (value === null || value === undefined) return ''
   switch (column.kind) {
+    case 'date':
+      return serialOfDay(value as string)
     case 'list':
       return (value as string[]).join(', ')
     case 'json':

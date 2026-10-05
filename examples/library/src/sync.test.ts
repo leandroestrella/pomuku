@@ -5,7 +5,7 @@
  */
 import { counting, createSync, d1, migrate, readTab, VALIDATION_TAB, type Cell } from '@lndrstrll/pomuku-server'
 import { databaseUse, memorySheets, testD1, testGoogle } from '@lndrstrll/pomuku-server/testing'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { schema } from './schema.js'
 import { library } from './worker.js'
 
@@ -100,11 +100,24 @@ describe('a save reaches the sheet', () => {
       sheetRow('AUS-EMM-1815')![6] = 'Ada'
     })
     await save('PATCH', '/books/AUS-EMM-1815', { borrowed: true, loanDate: '2026-10-02' })
-    expect(sheetRow('AUS-EMM-1815')).toEqual(['Emma', 'AUS-EMM-1815', 'Jane Austen', 'signed copy', 1815, 'English, Italian', 'Ada', true, '2026-10-02', ''])
+    // the day is a date cell (the sheet's day count), not text that looks like one
+    expect(sheetRow('AUS-EMM-1815')).toEqual(['Emma', 'AUS-EMM-1815', 'Jane Austen', 'signed copy', 1815, 'English, Italian', 'Ada', true, 46297, ''])
     // the owner typed in the sheet is still to be pulled
     expect((await book('AUS-EMM-1815')).owner).toBeNull()
     await syncNow()
     expect((await book('AUS-EMM-1815')).owner).toBe('Ada')
+  })
+
+  it('fills only its own columns of a new row, and has the sheet show a day as a date', async () => {
+    const append = vi.spyOn(sheet, 'append')
+    const write = vi.spyOn(sheet, 'write')
+    await save('POST', '/books', { title: 'Lady Susan', author: 'Jane Austen', borrowed: true, loanDate: '2026-10-02' })
+    // `Notes` is nobody's column but the sheet's: a formula there would go on filling it
+    expect(append).toHaveBeenLastCalledWith('Catalog', [['Lady Susan', 'AUS-LAD-0000', 'Jane Austen', null, null, null, null, true, 46297, null]])
+    expect(write).toHaveBeenLastCalledWith([{ tab: 'Catalog', range: 'I3', values: [['2026-10-02']], typed: true }])
+    expect(sheetRow('AUS-LAD-0000')).toEqual(['Lady Susan', 'AUS-LAD-0000', 'Jane Austen', '', '', '', '', true, 46297, ''])
+    await save('DELETE', '/books/AUS-LAD-0000')
+    vi.restoreAllMocks()
   })
 
   it('lets the app win where both changed the same cell, keeping the sheet\'s value in history', async () => {

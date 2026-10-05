@@ -6,7 +6,7 @@
 import type { GoogleClaims, KeyFetcher } from './auth/google.js'
 import { googleVerifier } from './auth/google.js'
 import { base64url } from './auth/secrets.js'
-import type { Cell } from './sheet/cells.js'
+import { serialOfDay, type Cell } from './sheet/cells.js'
 import type { Range, Sheets } from './sheet/google.js'
 
 /**
@@ -83,7 +83,8 @@ export function databaseUse(response: Response): { read: number; written: number
 /**
  * A spreadsheet kept in memory that behaves as google's does where the sync
  * can tell: values come back without trailing blanks, a missing tab reads as
- * null, and every change moves the last-changed time on. `tabs` is the sheet
+ * null, a cell written as null is left as it was, a day typed in becomes a
+ * date cell, and every change moves the last-changed time on. `tabs` is the sheet
  * itself; `edit` changes it the way a person would, and `fail` makes the next
  * calls throw, as google does when it's unreachable.
  */
@@ -138,26 +139,30 @@ export function memorySheets(initial: Record<string, Cell[][]> = {}) {
     async write(data) {
       if (data.length === 0) return
       step('write')
-      for (const { tab, range, values } of data) {
+      for (const { tab, range, values, typed } of data) {
         const grid = tabs[tab]
         if (!grid) throw new Error(`google answered 400: no tab ${tab}`)
         const { top, left } = corners(range)
         values.forEach((row, r) => {
           while (grid.length <= top + r) grid.push([])
           row.forEach((cell, c) => {
+            if (cell === null || cell === undefined) return
             const target = grid[top + r]!
             while (target.length <= left + c) target.push('')
-            target[left + c] = cell
+            // typed in, a day becomes a date cell: the sheet's day count
+            target[left + c] = typed && typeof cell === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cell) ? serialOfDay(cell) : cell
           })
         })
       }
       touch()
     },
     async append(tab, rows) {
-      if (rows.length === 0) return
+      if (rows.length === 0) return 0
       step('append')
-      tabs[tab]!.push(...structuredClone(rows))
+      const first = tabs[tab]!.length + 1
+      tabs[tab]!.push(...rows.map((row) => row.map((cell) => cell ?? '')))
       touch()
+      return first
     },
     async deleteRows(tab, rowNumbers) {
       if (rowNumbers.length === 0) return

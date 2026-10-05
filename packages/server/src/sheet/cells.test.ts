@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boolean, date, integer, json, list, number, text } from '../schema.js'
-import { a1, columnLetter, dayOfSerial, headerIndex, readCell, toCell } from './cells.js'
+import { a1, columnLetter, dayOfSerial, headerIndex, readCell, serialOfDay, toCell } from './cells.js'
 
 describe('readCell', () => {
   it('reads text, whatever the sheet made of what was typed', () => {
@@ -52,6 +52,12 @@ it('toCell writes values the way a person would have typed them', () => {
   expect(toCell(boolean('B'), false)).toBe(false)
   expect(toCell(list('L'), ['English', 'Italian'])).toBe('English, Italian')
   expect(toCell(json('J'), { a: 1 })).toBe('{"a":1}')
+})
+
+it('toCell writes a day as the sheet\'s own day count, so the cell is a date', () => {
+  expect(toCell(date('D'), '2026-10-02')).toBe(46297)
+  expect(toCell(date('D'), null)).toBe('')
+  expect([serialOfDay('1899-12-31'), serialOfDay('2024-02-29')].map(dayOfSerial)).toEqual(['1899-12-31', '2024-02-29'])
 })
 
 it('every value survives the trip to a cell and back', () => {

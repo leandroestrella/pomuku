@@ -5,7 +5,8 @@
  *
  * push  sends the rows waiting in the outbox. Only the cells the app changed
  *       are written, so an edit made in the sheet to another cell of the same
- *       row survives until the next pull picks it up. Where the sheet changed
+ *       row survives until the next pull picks it up, and a new row fills
+ *       only the table's own columns. Where the sheet changed
  *       the same cell too, the app wins and the sheet's value goes to history.
  *       A push that fails leaves the outbox as it was, for the next one.
  *
@@ -19,7 +20,7 @@ import { diffFields, historyText } from '../history.js'
 import { randomId, uniqueId, type Schema, type Table } from '../schema.js'
 import { dbName, encode, reader } from '../sql.js'
 import { columnLetter, headerIndex, readCell, toCell, type Cell } from './cells.js'
-import type { Range, Sheets } from './google.js'
+import type { Range, Sheets, Written } from './google.js'
 import { planPull, same, type Issue } from './merge.js'
 
 export const VALIDATION_TAB = 'Validation'
@@ -141,8 +142,9 @@ export function createSync(options: SyncOptions) {
     }
 
     const at = now().toISOString()
-    const writes: (Range & { values: Cell[][] })[] = []
-    const after: (() => Promise<void>)[] = []
+    const writes: Written[] = []
+    const appends: { tab: string; rows: Cell[][]; days: { row: number; position: number; day: string }[] }[] = []
+    const deletes: { tab: string; rows: number[] }[] = []
     const statements: Statement[] = []
     let conflicts = 0
 
@@ -186,6 +188,7 @@ export function createSync(options: SyncOptions) {
       const cellsNow = new Map(present.map((id, index) => [id, current[index]?.[0] ?? []]))
 
       const appended: Cell[][] = []
+      const days: { row: number; position: number; day: string }[] = []
       const deleted: number[] = []
       for (const id of ids) {
         const row = rows.get(id)
@@ -199,11 +202,15 @@ export function createSync(options: SyncOptions) {
         const was = base.get(id)
         const agreed: Record<string, unknown> = { ...(was ?? {}) }
         if (!rowNumber) {
-          const cells: Cell[] = Array.from({ length: width }, () => '')
+          // only the table's own columns: whatever else the tab has (a formula
+          // filling its column, someone's notes) is left alone
+          const cells: Cell[] = Array.from({ length: width }, () => null)
           cells[idColumn] = id
           for (const { key: field, column, position } of columns) {
-            cells[position] = toCell(column, row[field])
-            agreed[field] = row[field] ?? null
+            const value = row[field] ?? null
+            if (value !== null) cells[position] = toCell(column, value)
+            if (value !== null && column.kind === 'date') days.push({ row: appended.length, position, day: value as string })
+            agreed[field] = value
           }
           appended.push(cells)
         } else {
@@ -216,7 +223,9 @@ export function createSync(options: SyncOptions) {
             if (was && !same(theirValue, was[field]) && !same(theirValue, row[field])) {
               lost.push(`${field}: the sheet's "${historyText(theirValue)}" was replaced by the app's "${historyText(row[field])}"`)
             }
-            writes.push({ tab: table.tab, range: `${columnLetter(position)}${rowNumber}`, values: [[toCell(column, row[field])]] })
+            const range = `${columnLetter(position)}${rowNumber}`
+            if (column.kind === 'date' && (row[field] ?? null) !== null) writes.push({ tab: table.tab, range, values: [[row[field] as string]], typed: true })
+            else writes.push({ tab: table.tab, range, values: [[toCell(column, row[field])]] })
             agreed[field] = row[field] ?? null
           }
           if (lost.length) {
@@ -226,11 +235,20 @@ export function createSync(options: SyncOptions) {
         }
         statements.push({ sql: SAVE_SNAPSHOT, params: [key, JSON.stringify(agreed)] })
       }
-      after.push(() => sheets.append(table.tab, appended), () => sheets.deleteRows(table.tab, deleted))
+      appends.push({ tab: table.tab, rows: appended, days })
+      deletes.push({ tab: table.tab, rows: deleted })
     }
 
     await sheets.write(writes)
-    for (const step of after) await step()
+    // a new row holds its days as the sheet's day count from the start; entering
+    // them once more, as typed, is what makes the sheet show them as dates
+    const shown: Written[] = []
+    for (const { tab, rows, days } of appends) {
+      const first = await sheets.append(tab, rows)
+      if (first) for (const { row, position, day } of days) shown.push({ tab, range: `${columnLetter(position)}${first + row}`, values: [[day]], typed: true })
+    }
+    await sheets.write(shown)
+    for (const { tab, rows } of deletes) await sheets.deleteRows(tab, rows)
 
     // the sheet has it all now; if the database can't be told so, the next
     // push finds every row already in place and only repeats the same values
