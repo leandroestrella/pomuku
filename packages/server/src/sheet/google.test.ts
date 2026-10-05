@@ -109,16 +109,32 @@ describe('googleSheets', () => {
 
   it('writes cells as they are, never as if typed', async () => {
     const { account: serviceAccount } = await account()
-    const google = fakeGoogle(() => ({}))
+    const google = fakeGoogle((url) => (url.includes(':append') ? { updates: { updatedRange: "'Leandro''s books'!A12:B13" } } : {}))
     const sheets = googleSheets({ spreadsheetId: 'SHEET', account: serviceAccount, fetch: google.fetch })
     await sheets.write([{ tab: 'Catalog', range: 'C5', values: [['=SUM(A1)']] }])
     await sheets.write([])
-    await sheets.append('Catalog', [['B2', 'Emma']])
+    // says where the rows landed, and leaves a null cell out of what it sends
+    expect(await sheets.append('Catalog', [['B2', 'Emma', null]])).toBe(12)
+    expect(await sheets.append('Catalog', [])).toBe(0)
     await sheets.clear({ tab: 'Validation', range: 'A2:F' })
     expect(google.asked.slice(1).map((a) => [a.method, a.url.replace('https://sheets.googleapis.com/v4/spreadsheets/SHEET', ''), a.body])).toEqual([
       ['POST', '/values:batchUpdate', { valueInputOption: 'RAW', data: [{ range: "'Catalog'!C5", values: [['=SUM(A1)']] }] }],
-      ['POST', "/values/'Catalog':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", { values: [['B2', 'Emma']] }],
+      ['POST', "/values/'Catalog':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", { values: [['B2', 'Emma', null]] }],
       ['POST', "/values/'Validation'!A2%3AF:clear", {}],
+    ])
+  })
+
+  it('enters as typed only what it is told to, apart from the rest', async () => {
+    const { account: serviceAccount } = await account()
+    const google = fakeGoogle(() => ({}))
+    const sheets = googleSheets({ spreadsheetId: 'SHEET', account: serviceAccount, fetch: google.fetch })
+    await sheets.write([
+      { tab: 'Catalog', range: 'C5', values: [['=SUM(A1)']] },
+      { tab: 'Catalog', range: 'I5', values: [['2026-10-02']], typed: true },
+    ])
+    expect(google.asked.slice(1).map((a) => a.body)).toEqual([
+      { valueInputOption: 'RAW', data: [{ range: "'Catalog'!C5", values: [['=SUM(A1)']] }] },
+      { valueInputOption: 'USER_ENTERED', data: [{ range: "'Catalog'!I5", values: [['2026-10-02']] }] },
     ])
   })
 

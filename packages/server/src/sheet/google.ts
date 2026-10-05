@@ -4,7 +4,8 @@
  *
  * `Sheets` is the little the sync asks of a spreadsheet; `googleSheets` is
  * that over google's rest apis. Cells are written as they are (never parsed
- * as if typed, so text starting with `=` stays text) and read unformatted.
+ * as if typed, so text starting with `=` stays text) and read unformatted;
+ * only a day is entered as a person would type it, to become a date cell.
  */
 import { base64url } from '../auth/secrets.js'
 import { a1, type Cell } from './cells.js'
@@ -15,14 +16,27 @@ export interface Range {
   range?: string
 }
 
+/** Cells to write to a range. */
+export interface Written extends Range {
+  values: Cell[][]
+  /**
+   * Entered as a person would type them, so the sheet makes of them what it
+   * would: a day becomes a date cell, shown in the format the cell already has.
+   * Only for values that can never read as a formula; everything else is
+   * written as it is.
+   */
+  typed?: boolean
+}
+
 export interface Sheets {
   /** When the spreadsheet was last changed, by anyone. */
   modifiedTime(): Promise<string>
   /** The values of each range, by rows; null for a tab that doesn't exist. */
   read(ranges: Range[]): Promise<(Cell[][] | null)[]>
-  write(data: (Range & { values: Cell[][] })[]): Promise<void>
-  /** Adds rows below the last one of the tab. */
-  append(tab: string, rows: Cell[][]): Promise<void>
+  /** Writes cells; one that is null is left as it was. */
+  write(data: Written[]): Promise<void>
+  /** Adds rows below the last one of the tab, and says which row the first of them became. A cell that is null is left empty. */
+  append(tab: string, rows: Cell[][]): Promise<number>
   deleteRows(tab: string, rowNumbers: number[]): Promise<void>
   addTab(tab: string, header: string[]): Promise<void>
   clear(range: Range): Promise<void>
@@ -151,19 +165,24 @@ export function googleSheets(options: GoogleSheetsOptions): Sheets {
     },
 
     async write(data) {
-      if (data.length === 0) return
-      await call(`${base}/values:batchUpdate`, {
-        method: 'POST',
-        body: { valueInputOption: 'RAW', data: data.map(({ tab, range, values }) => ({ range: a1(tab, range), values })) },
-      })
+      for (const [valueInputOption, typed] of [['RAW', false], ['USER_ENTERED', true]] as const) {
+        const cells = data.filter((item) => Boolean(item.typed) === typed)
+        if (cells.length === 0) continue
+        await call(`${base}/values:batchUpdate`, {
+          method: 'POST',
+          body: { valueInputOption, data: cells.map(({ tab, range, values }) => ({ range: a1(tab, range), values })) },
+        })
+      }
     },
 
     async append(tab, rows) {
-      if (rows.length === 0) return
-      await call(`${base}/values/${encodeURIComponent(a1(tab))}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
-        method: 'POST',
-        body: { values: rows },
-      })
+      if (rows.length === 0) return 0
+      const answer = await call<{ updates?: { updatedRange?: string } }>(
+        `${base}/values/${encodeURIComponent(a1(tab))}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        { method: 'POST', body: { values: rows } },
+      )
+      // `'Tab name'!A12:K13`: the rows landed from 12 on
+      return Number(/![A-Z]*(\d+)(?::[A-Z]*\d+)?$/.exec(answer.updates?.updatedRange ?? '')?.[1] ?? 0)
     },
 
     async deleteRows(tab, rowNumbers) {

@@ -5,7 +5,8 @@
  *
  * push  sends the rows waiting in the outbox. Only the cells the app changed
  *       are written, so an edit made in the sheet to another cell of the same
- *       row survives until the next pull picks it up. Where the sheet changed
+ *       row survives until the next pull picks it up, and a new row fills
+ *       only the table's own columns. Where the sheet changed
  *       the same cell too, the app wins and the sheet's value goes to history.
  *       A push that fails leaves the outbox as it was, for the next one.
  *
@@ -19,7 +20,7 @@ import { diffFields, historyText } from '../history.js'
 import { randomId, uniqueId, type Schema, type Table } from '../schema.js'
 import { dbName, encode, reader } from '../sql.js'
 import { columnLetter, headerIndex, readCell, toCell, type Cell } from './cells.js'
-import type { Range, Sheets } from './google.js'
+import type { Range, Sheets, Written } from './google.js'
 import { planPull, same, type Issue } from './merge.js'
 
 export const VALIDATION_TAB = 'Validation'
@@ -124,7 +125,46 @@ export function createSync(options: SyncOptions) {
 
   // --- push -----------------------------------------------------------------
 
+  /**
+   * One push at a time. Two saves a moment apart each start a push, and both
+   * would find the same row waiting and add it to the sheet. So a push first
+   * takes hold of the sheet; one that finds it held leaves, and the one
+   * holding it looks again before it goes, taking what was saved meanwhile.
+   * A hold left behind by a push that died is given up after a minute.
+   */
+  async function hold(db: Database): Promise<string | null> {
+    const until = new Date(now().getTime() + 60_000).toISOString()
+    const taken = await db.query(
+      "INSERT INTO sync_state (key, value) VALUES ('pushing', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE sync_state.value < ?",
+      [until, now().toISOString()],
+    )
+    return taken.changes ? until : null
+  }
+
+  const waiting = async (db: Database) => (await db.query('SELECT 1 FROM outbox LIMIT 1')).rows.length > 0
+
   async function push(db: Database, sheets: Sheets): Promise<PushResult> {
+    const total: PushResult = { pushed: 0, conflicts: 0, more: false }
+    // most pushes find one save waiting; the further turns are for saves made while it was sent
+    for (let turn = 0; turn < 5 && (await waiting(db)); turn++) {
+      const held = await hold(db)
+      if (!held) return { ...total, more: true }
+      let sent: PushResult
+      try {
+        sent = await pushBatch(db, sheets)
+      } finally {
+        await db.query("DELETE FROM sync_state WHERE key = 'pushing' AND value = ?", [held])
+      }
+      total.pushed += sent.pushed
+      total.conflicts += sent.conflicts
+      total.more = sent.more
+      // more than a batch was waiting: whoever asked asks again
+      if (sent.more) break
+    }
+    return total
+  }
+
+  async function pushBatch(db: Database, sheets: Sheets): Promise<PushResult> {
     const outbox = await db.query<{ seq: number; entity: string; entity_id: string }>(
       'SELECT seq, entity, entity_id FROM outbox ORDER BY seq LIMIT ?',
       [batch + 1],
@@ -141,8 +181,9 @@ export function createSync(options: SyncOptions) {
     }
 
     const at = now().toISOString()
-    const writes: (Range & { values: Cell[][] })[] = []
-    const after: (() => Promise<void>)[] = []
+    const writes: Written[] = []
+    const appends: { tab: string; rows: Cell[][]; days: { row: number; position: number; day: string }[] }[] = []
+    const deletes: { tab: string; rows: number[] }[] = []
     const statements: Statement[] = []
     let conflicts = 0
 
@@ -186,6 +227,7 @@ export function createSync(options: SyncOptions) {
       const cellsNow = new Map(present.map((id, index) => [id, current[index]?.[0] ?? []]))
 
       const appended: Cell[][] = []
+      const days: { row: number; position: number; day: string }[] = []
       const deleted: number[] = []
       for (const id of ids) {
         const row = rows.get(id)
@@ -199,11 +241,15 @@ export function createSync(options: SyncOptions) {
         const was = base.get(id)
         const agreed: Record<string, unknown> = { ...(was ?? {}) }
         if (!rowNumber) {
-          const cells: Cell[] = Array.from({ length: width }, () => '')
+          // only the table's own columns: whatever else the tab has (a formula
+          // filling its column, someone's notes) is left alone
+          const cells: Cell[] = Array.from({ length: width }, () => null)
           cells[idColumn] = id
           for (const { key: field, column, position } of columns) {
-            cells[position] = toCell(column, row[field])
-            agreed[field] = row[field] ?? null
+            const value = row[field] ?? null
+            if (value !== null) cells[position] = toCell(column, value)
+            if (value !== null && column.kind === 'date') days.push({ row: appended.length, position, day: value as string })
+            agreed[field] = value
           }
           appended.push(cells)
         } else {
@@ -216,7 +262,9 @@ export function createSync(options: SyncOptions) {
             if (was && !same(theirValue, was[field]) && !same(theirValue, row[field])) {
               lost.push(`${field}: the sheet's "${historyText(theirValue)}" was replaced by the app's "${historyText(row[field])}"`)
             }
-            writes.push({ tab: table.tab, range: `${columnLetter(position)}${rowNumber}`, values: [[toCell(column, row[field])]] })
+            const range = `${columnLetter(position)}${rowNumber}`
+            if (column.kind === 'date' && (row[field] ?? null) !== null) writes.push({ tab: table.tab, range, values: [[row[field] as string]], typed: true })
+            else writes.push({ tab: table.tab, range, values: [[toCell(column, row[field])]] })
             agreed[field] = row[field] ?? null
           }
           if (lost.length) {
@@ -226,11 +274,20 @@ export function createSync(options: SyncOptions) {
         }
         statements.push({ sql: SAVE_SNAPSHOT, params: [key, JSON.stringify(agreed)] })
       }
-      after.push(() => sheets.append(table.tab, appended), () => sheets.deleteRows(table.tab, deleted))
+      appends.push({ tab: table.tab, rows: appended, days })
+      deletes.push({ tab: table.tab, rows: deleted })
     }
 
     await sheets.write(writes)
-    for (const step of after) await step()
+    // a new row holds its days as the sheet's day count from the start; entering
+    // them once more, as typed, is what makes the sheet show them as dates
+    const shown: Written[] = []
+    for (const { tab, rows, days } of appends) {
+      const first = await sheets.append(tab, rows)
+      if (first) for (const { row, position, day } of days) shown.push({ tab, range: `${columnLetter(position)}${first + row}`, values: [[day]], typed: true })
+    }
+    await sheets.write(shown)
+    for (const { tab, rows } of deletes) await sheets.deleteRows(tab, rows)
 
     // the sheet has it all now; if the database can't be told so, the next
     // push finds every row already in place and only repeats the same values
