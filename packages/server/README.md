@@ -104,7 +104,7 @@ a write is one transaction of three statements: the row, a history entry (who, w
 
 each table mirrors a tab of the app's google sheet, column by column, found by header name: columns can be reordered and others added freely. the users table is the `Users` tab. nothing runs on a timetable.
 
-**a save pushes.** once the answer has gone out, the rows waiting in the outbox go to the sheet. only the cells the app changed are written, so an edit made in the sheet to another cell of the same row isn't lost. a new row fills only the table's own columns: a formula written once in a header cell to fill its column (`={"total"; ARRAYFORMULA(…)}`) goes on filling it, and a new row takes the look of the row above. a day is written as a date cell, which a person can sort, filter and reckon with, shown in the format the column already has (`2026-10-02` where it has none); a cell holding a day as text is still read. where the sheet changed the same cell too, the app wins and the sheet's value goes to history as a `conflict`. a new table's tab is created with its headers. a push that fails leaves the outbox as it was, and goes out with the next save, visit or "sync now".
+**a save pushes.** once the answer has gone out, the rows waiting in the outbox go to the sheet. only the cells the app changed are written, so an edit made in the sheet to another cell of the same row isn't lost. a new row fills only the table's own columns: a formula written once in a header cell to fill its column (`={"total"; ARRAYFORMULA(…)}`) goes on filling it, and a new row takes the look of the row above. a day is written as a date cell, which a person can sort, filter and reckon with, shown in the format the column already has (`2026-10-02` where it has none); a cell holding a day as text is still read. where the sheet changed the same cell too, the app wins and the sheet's value goes to history as a `conflict`. a new table's tab is created with its headers. a push that fails leaves the outbox as it was, and goes out with the next save, visit or "sync now". pushes take turns: of two saves made a moment apart, the first one's push sends both, so no row is ever added to the sheet twice.
 
 **a pull runs when asked.** by the sheet's "sync now" menu, or by `POST /sync/visit`, which the web app calls when someone opens it and which does nothing if the last look was under five minutes ago. a pull first asks google whether the sheet changed since the last one, and stops there if not. otherwise it looks at every tab, one tab per request, a hundred changed rows at most per request, comparing each row with the snapshot kept from the last sync:
 
@@ -171,13 +171,13 @@ the sync adds its own, after the answer:
 
 | step | rows read | rows written |
 | --- | --- | --- |
-| the push after a save | 5–7 | 3–4 |
+| the push after a save | 8–10 | 6–7 |
 | a visit, the last look recent | 0 | 0 |
 | a visit, the sheet unchanged | 4 | 1 |
 | a pull of one tab | two per row of the table (the row and its snapshot) | 3 per row changed |
 | a pull of a tab kept whole | 2 | 1, or 2 if it changed |
 
-so a save costs about 6 rows written in all, and the free plan's 100,000 a day allow some 16,000 saves.
+so a save costs about 10 rows written in all, and the free plan's 100,000 a day allow some 10,000 saves.
 
 the plan also allows 10 ms of cpu per request. measured on 2 october 2026 on the deployed example app, from cloudflare's own logs, with 1000 books in the table (median and highest of 4 to 8 requests each):
 
@@ -196,7 +196,7 @@ the sync was measured on 3 october 2026 on the first real app, against google it
 
 | request | cpu | rows read | rows written |
 | --- | --- | --- | --- |
-| a save with the push that follows it | 9 ms, 12 at most | 3, then 5–7 | 3, then 3–4 |
+| a save with the push that follows it | 9 ms, 12 at most | 3, then 8–10 | 3, then 6–7 |
 | a visit, the last look recent | 0 ms | 0 | 0 |
 | a pull of the 380-row tab, nothing changed | 20–23 ms | 764 | 1 |
 | a pull of a small tab, or of a tab kept whole | 3–9 ms | 4–7 | 1 |

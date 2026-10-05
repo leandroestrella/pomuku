@@ -125,7 +125,46 @@ export function createSync(options: SyncOptions) {
 
   // --- push -----------------------------------------------------------------
 
+  /**
+   * One push at a time. Two saves a moment apart each start a push, and both
+   * would find the same row waiting and add it to the sheet. So a push first
+   * takes hold of the sheet; one that finds it held leaves, and the one
+   * holding it looks again before it goes, taking what was saved meanwhile.
+   * A hold left behind by a push that died is given up after a minute.
+   */
+  async function hold(db: Database): Promise<string | null> {
+    const until = new Date(now().getTime() + 60_000).toISOString()
+    const taken = await db.query(
+      "INSERT INTO sync_state (key, value) VALUES ('pushing', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE sync_state.value < ?",
+      [until, now().toISOString()],
+    )
+    return taken.changes ? until : null
+  }
+
+  const waiting = async (db: Database) => (await db.query('SELECT 1 FROM outbox LIMIT 1')).rows.length > 0
+
   async function push(db: Database, sheets: Sheets): Promise<PushResult> {
+    const total: PushResult = { pushed: 0, conflicts: 0, more: false }
+    // most pushes find one save waiting; the further turns are for saves made while it was sent
+    for (let turn = 0; turn < 5 && (await waiting(db)); turn++) {
+      const held = await hold(db)
+      if (!held) return { ...total, more: true }
+      let sent: PushResult
+      try {
+        sent = await pushBatch(db, sheets)
+      } finally {
+        await db.query("DELETE FROM sync_state WHERE key = 'pushing' AND value = ?", [held])
+      }
+      total.pushed += sent.pushed
+      total.conflicts += sent.conflicts
+      total.more = sent.more
+      // more than a batch was waiting: whoever asked asks again
+      if (sent.more) break
+    }
+    return total
+  }
+
+  async function pushBatch(db: Database, sheets: Sheets): Promise<PushResult> {
     const outbox = await db.query<{ seq: number; entity: string; entity_id: string }>(
       'SELECT seq, entity, entity_id FROM outbox ORDER BY seq LIMIT ?',
       [batch + 1],

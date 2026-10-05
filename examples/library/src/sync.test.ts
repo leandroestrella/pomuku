@@ -120,6 +120,27 @@ describe('a save reaches the sheet', () => {
     vi.restoreAllMocks()
   })
 
+  it('never sends a row twice when two saves land at the same moment', async () => {
+    // the sheet takes its time, so the second save's push starts while the first is still writing
+    const append = sheet.append.bind(sheet)
+    vi.spyOn(sheet, 'append').mockImplementation(async (tab, rows) => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      return append(tab, rows)
+    })
+    const add = (title: string) => call('POST', '/books', { token: admin, body: { title, author: 'Fanny Burney' } })
+    const made = await Promise.all([add('Evelina'), add('Cecilia'), add('Camilla')])
+    await settle()
+    vi.restoreAllMocks()
+    const ids = made.map((answer) => answer.json.row.id)
+    expect(ids.map((id) => catalog().filter((row) => row[1] === id).length)).toEqual([1, 1, 1])
+    expect(await rows('SELECT * FROM outbox')).toEqual([])
+    // and taking them away leaves nothing behind for a pull to bring back
+    for (const id of ids) await save('DELETE', `/books/${id}`)
+    await syncNow()
+    expect(catalog().filter((row) => ids.includes(String(row[1])))).toEqual([])
+    expect(await rows("SELECT id FROM books WHERE author = 'Fanny Burney'")).toEqual([])
+  })
+
   it('lets the app win where both changed the same cell, keeping the sheet\'s value in history', async () => {
     sheet.edit(() => void (sheetRow('AUS-EMM-1815')![4] = 1816))
     await save('PATCH', '/books/AUS-EMM-1815', { year: 1817 })
@@ -426,9 +447,9 @@ describe('rows read and written by a sync', () => {
     await measure('push with nothing waiting', (db) => sync.push(db, sheet), { read: 1, written: 0 })
     app = quiet
     await call('PATCH', '/books/B-007', { token: admin, body: { borrowed: true } })
-    await measure('push after one save', (db) => sync.push(db, sheet), { read: 7, written: 3 })
+    await measure('push after one save', (db) => sync.push(db, sheet), { read: 10, written: 6 })
     await call('POST', '/books', { token: admin, body: { title: 'One more', author: 'New Author', year: 2026 } })
-    await measure('push after one new row', (db) => sync.push(db, sheet), { read: 5, written: 4 })
+    await measure('push after one new row', (db) => sync.push(db, sheet), { read: 8, written: 7 })
     app = withSheet
     await syncNow()
 
