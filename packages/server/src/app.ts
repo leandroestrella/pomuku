@@ -1,17 +1,21 @@
 /**
  * The app factory: given an app's schema, a hono app with sign-in, access
  * tokens, the users allowlist, the history log and rest routes for every
- * table, under `/api/v1`. An app adds its own endpoints through `routes`.
+ * table, under `/api/v1`, with an openapi description of them and an mcp
+ * endpoint for ai assistants. An app adds its own endpoints through `routes`.
  *
  * The web apps are served from another origin, so nothing here uses cookies:
  * a person or a machine sends `authorization: bearer <token>` with each request.
  */
+import { createMcpHandler } from '@modelcontextprotocol/server'
 import { Hono, type Context } from 'hono'
 import { cors } from 'hono/cors'
 import { evaluateUser, googleVerifier, type TokenVerifier } from './auth/google.js'
 import { randomSecret, sameString, sha256 } from './auth/secrets.js'
 import { d1 } from './db/d1.js'
 import { counting, type Database, type DatabaseUse, type Statement } from './db/types.js'
+import { openApiOf, PAGE_LIMIT } from './describe.js'
+import { mcpServer } from './mcp.js'
 import { ApiError, store, type Change, type Store, type Writer } from './rows.js'
 import { randomId, type Access, type Schema, type Table } from './schema.js'
 import { googleSheets, type AccessToken, type Sheets } from './sheet/google.js'
@@ -36,7 +40,29 @@ export interface Env {
 
 export type Actor =
   | { kind: 'person'; email: string; name: string; language: string; role: 'member' | 'admin' }
-  | { kind: 'token'; id: string; name: string; scope: 'read' | 'write' }
+  | { kind: 'token'; id: string; name: string; scope: 'read' | 'write'; rowsWrittenToday: number }
+
+/**
+ * What an access token may use, so that one left running (an assistant in a
+ * loop, a script gone wrong) can't spend the free plan's daily allowance:
+ * 100,000 requests and 100,000 rows written to d1, for the whole app.
+ */
+export interface Limits {
+  /**
+   * Requests a token may make in a minute; 60 when left out, which is fewer
+   * than 100,000 in a day for a token that never stops. Counted by each
+   * running copy of the worker, so it holds a runaway client back rather
+   * than drawing an exact line.
+   */
+  requestsPerMinute?: number
+  /**
+   * Rows a token's requests may write to the database in a day (utc), as d1
+   * counts them: a save writes 3 or 4. 5,000 when left out, a twentieth of
+   * the plan's 100,000. Kept in the database, so it holds across every copy
+   * of the worker. Reads go on once it's reached; writes are refused.
+   */
+  rowsWrittenPerDay?: number
+}
 
 interface Variables {
   db: Database & { use: DatabaseUse }
@@ -81,6 +107,8 @@ export interface AppOptions<S extends Schema, E extends Env = Env> {
   historyAccess?: Exclude<Access, 'public'>
   /** How long a sign-in lasts. */
   sessionDays?: number
+  /** What each access token may use; `Infinity` for no limit. */
+  limits?: Limits
   verifyGoogleToken?: TokenVerifier
   /** The sheet to keep in sync; google's, from the settings, when left out. Null for none. */
   sheets?: (env: E) => Sheets | null
@@ -122,6 +150,10 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
   const now = options.now ?? (() => new Date())
   const verify = options.verifyGoogleToken ?? googleVerifier()
   const sessionMs = (options.sessionDays ?? 30) * 24 * 60 * 60 * 1000
+  const requestsPerMinute = options.limits?.requestsPerMinute ?? 60
+  const rowsWrittenPerDay = options.limits?.rowsWrittenPerDay ?? 5000
+  // each token's requests in the current minute, in this copy of the worker
+  const minutes = new Map<string, { minute: number; requests: number }>()
   const database = options.database ?? ((env: E) => {
     if (!env.DB) throw new ApiError(503, 'the worker has no DB binding')
     return d1(env.DB)
@@ -170,16 +202,61 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     }
   }
 
-  const allow: Tools<S>['allow'] = (c, level, action) => {
-    if (level === 'public' && action === 'read') return
-    const actor = c.var.actor
-    if (!actor) throw new ApiError(401, 'sign in first')
+  /** Why an actor may not read or write at a level, or null when they may. */
+  const refusal = (actor: Actor | null, level: Access, action: 'read' | 'write'): ApiError | null => {
+    if (level === 'public' && action === 'read') return null
+    if (!actor) return new ApiError(401, 'sign in first')
     if (actor.kind === 'token') {
-      if (level === 'admin') throw new ApiError(403, 'only a signed-in admin can do this')
-      if (action === 'write' && actor.scope !== 'write') throw new ApiError(403, 'this access token can only read')
-      return
+      if (level === 'admin') return new ApiError(403, 'only a signed-in admin can do this')
+      if (action === 'write' && actor.scope !== 'write') return new ApiError(403, 'this access token can only read')
+      return null
     }
-    if (level === 'admin' && actor.role !== 'admin') throw new ApiError(403, 'only an admin can do this')
+    if (level === 'admin' && actor.role !== 'admin') return new ApiError(403, 'only an admin can do this')
+    return null
+  }
+
+  const allow: Tools<S>['allow'] = (c, level, action) => {
+    const actor = c.var.actor
+    const refused = refusal(actor, level, action)
+    if (refused) throw refused
+    if (action === 'write' && actor?.kind === 'token' && actor.rowsWrittenToday >= rowsWrittenPerDay) {
+      const midnight = new Date(now())
+      midnight.setUTCHours(24, 0, 0, 0)
+      throw new ApiError(429, `this access token has written its ${rowsWrittenPerDay} rows for today; it can write again tomorrow (utc)`, {
+        retryAfter: Math.ceil((midnight.getTime() - now().getTime()) / 1000),
+      })
+    }
+  }
+
+  /** Holds a token to its requests per minute. */
+  const pace = (actor: Actor | null) => {
+    if (actor?.kind !== 'token') return
+    const minute = Math.floor(now().getTime() / 60000)
+    const kept = minutes.get(actor.id)
+    const window = kept?.minute === minute ? kept : { minute, requests: 0 }
+    window.requests++
+    if (window !== kept) {
+      // what's left from minutes gone by is only forgotten now and then, being small
+      if (minutes.size > 1000) for (const [id, old] of minutes) if (old.minute !== minute) minutes.delete(id)
+      minutes.set(actor.id, window)
+    }
+    if (window.requests > requestsPerMinute) {
+      throw new ApiError(429, `this access token has made its ${requestsPerMinute} requests for this minute; wait a moment`, {
+        retryAfter: 60 - Math.floor((now().getTime() % 60000) / 1000),
+      })
+    }
+  }
+
+  /** The history log, newest first. A users entry names someone by their email, which only admins ever see. */
+  const readHistory = async (c: AnyContext, limit: number, before?: number) => {
+    const actor = c.var.actor
+    const everyone = actor?.kind === 'person' && actor.role === 'admin' ? '' : "AND entity != 'users'"
+    const result = await c.var.db.query(
+      `SELECT seq, at, actor, actor_kind AS actorKind, action, entity, entity_id AS entityId, label, changes
+       FROM history WHERE seq < ? ${everyone} ORDER BY seq DESC LIMIT ?`,
+      [before ?? Number.MAX_SAFE_INTEGER, limit],
+    )
+    return result.rows
   }
 
   const writerOf = (actor: Actor | null): Writer | null => (actor ? { name: actor.name, kind: actor.kind } : null)
@@ -210,14 +287,46 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
   // open, and answered without touching the database
   api.get('/health', (c) => c.json({ ok: true, app: options.name, version: options.version ?? null }))
 
+  /** The api as an openapi document, from the schema; open, since it holds no data. */
+  api.get('/openapi.json', (c) => {
+    const url = new URL(c.req.url)
+    const own = api.routes
+      .filter((route) => route.method !== 'ALL' && !ownPaths.has(route.path))
+      .map((route) => ({ method: route.method, path: route.path }))
+    return c.json(
+      openApiOf(schema, {
+        name: options.name,
+        version: options.version,
+        server: `${url.origin}/api/v1`,
+        extra: own,
+        historyAccess: options.historyAccess,
+      }),
+    )
+  })
+
   api.use('*', async (c, next) => {
     const started = Date.now()
     const db = counting(database(c.env))
     c.set('db', db)
     c.set('changes', [])
-    c.set('actor', await actorOf(c, db))
+    const actor = await actorOf(c, db)
+    c.set('actor', actor)
+    pace(actor)
     await next()
     const { use } = db
+    // what a token's request wrote goes towards its day's rows; on a database
+    // that doesn't count rows, each row changed counts as one
+    const written = Math.max(use.rowsWritten, c.var.changes.length)
+    if (actor?.kind === 'token' && written > 0) {
+      const today = now().toISOString().slice(0, 10)
+      await db.query('UPDATE tokens SET rows_written = CASE WHEN written_on = ? THEN rows_written + ? ELSE ? END, written_on = ? WHERE id = ?', [
+        today,
+        written,
+        written,
+        today,
+        actor.id,
+      ])
+    }
     c.res.headers.set(
       'server-timing',
       `app;dur=${Date.now() - started}, db;dur=${Math.round(use.durationMs * 100) / 100};desc="read=${use.rowsRead} written=${use.rowsWritten} statements=${use.statements}"`,
@@ -262,10 +371,15 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
       const id = rest.slice(0, rest.indexOf('_'))
       const secret = rest.slice(rest.indexOf('_') + 1)
       const result = id && secret
-        ? await db.query<{ name: string; secret_hash: string; scope: string; last_used_on: string | null; revoked_at: string | null }>(
-            'SELECT name, secret_hash, scope, last_used_on, revoked_at FROM tokens WHERE id = ?',
-            [id],
-          )
+        ? await db.query<{
+            name: string
+            secret_hash: string
+            scope: string
+            last_used_on: string | null
+            revoked_at: string | null
+            written_on: string | null
+            rows_written: number
+          }>('SELECT name, secret_hash, scope, last_used_on, revoked_at, written_on, rows_written FROM tokens WHERE id = ?', [id])
         : null
       const token = result?.rows[0]
       if (!token || token.revoked_at || !sameString(token.secret_hash, await sha256(secret))) {
@@ -276,7 +390,13 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
       if (token.last_used_on !== today) {
         defer(c, () => database(c.env as E).query('UPDATE tokens SET last_used_on = ? WHERE id = ?', [today, id]))
       }
-      return { kind: 'token', id, name: token.name, scope: token.scope === 'write' ? 'write' : 'read' }
+      return {
+        kind: 'token',
+        id,
+        name: token.name,
+        scope: token.scope === 'write' ? 'write' : 'read',
+        rowsWrittenToday: token.written_on === today ? token.rows_written : 0,
+      }
     }
 
     throw new ApiError(401, 'this is not a pomuku token')
@@ -395,16 +515,8 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
   api.get('/history', async (c) => {
     allow(c, options.historyAccess ?? 'member', 'read')
     const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 100) || 100, 1), 500)
-    const before = Number(c.req.query('before')) || Number.MAX_SAFE_INTEGER
-    // a users entry names someone by their email, which only admins ever see
-    const actor = c.var.actor
-    const everyone = actor?.kind === 'person' && actor.role === 'admin' ? '' : "AND entity != 'users'"
-    const result = await c.var.db.query(
-      `SELECT seq, at, actor, actor_kind AS actorKind, action, entity, entity_id AS entityId, label, changes
-       FROM history WHERE seq < ? ${everyone} ORDER BY seq DESC LIMIT ?`,
-      [before, limit],
-    )
-    return c.json({ ok: true, entries: result.rows })
+    const before = Number(c.req.query('before')) || undefined
+    return c.json({ ok: true, entries: await readHistory(c, limit, before) })
   })
 
   // --- users ----------------------------------------------------------------
@@ -481,6 +593,41 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     }
   })
 
+  // --- ai assistants ------------------------------------------------------------
+
+  // one handler for the worker; each request it serves gets a server of its
+  // own, made for whoever is asking, and nothing is kept between requests
+  const mcp = createMcpHandler(
+    ({ authInfo }) => {
+      const c = authInfo!.extra!.context as AnyContext
+      return mcpServer({
+        name: options.name,
+        version: options.version,
+        schema,
+        may: (level, action) => refusal(c.var.actor, level, action) === null,
+        allow: (level, action) => allow(c, level, action),
+        store: (table) => storeOf(c, table),
+        history: { access: options.historyAccess ?? 'member', read: (limit, before) => readHistory(c, limit, before) },
+      })
+    },
+    // no tool sends anything before its result, so each answer is one json
+    // body: a write is done, and counted, before the answer goes
+    { keepAliveMs: 0, onerror: (error) => console.error('mcp:', error) },
+  )
+
+  /** The model context protocol, over streamable http: the tables' reads and writes as tools. */
+  api.on(['GET', 'POST', 'DELETE'], '/mcp', async (c) => {
+    const actor = c.var.actor
+    if (!actor) {
+      c.header('www-authenticate', 'Bearer')
+      throw new ApiError(401, 'send an access token: authorization: bearer pmt_…')
+    }
+    return mcp.fetch(c.req.raw, { authInfo: { token: '', clientId: actor.name, scopes: actor.kind === 'token' ? [actor.scope] : [], extra: { context: c } } })
+  })
+
+  // the paths so far are pomuku's own, which the openapi document describes in full
+  const ownPaths = new Set(api.routes.map((route) => route.path))
+
   // --- the app's own endpoints, then its tables --------------------------------
 
   options.routes?.(api, tools)
@@ -490,7 +637,12 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
 
     api.get(path, async (c) => {
       allow(c, table.read, 'read')
-      return c.json({ ok: true, rows: await storeOf(c, table).list() })
+      // the web app takes every row; another client can take them a page at a time
+      const limit = c.req.query('limit')
+      if (limit === undefined) return c.json({ ok: true, rows: await storeOf(c, table).list() })
+      const size = Number(limit)
+      if (!Number.isInteger(size) || size < 1 || size > PAGE_LIMIT.max) throw new ApiError(400, `limit must be a whole number from 1 to ${PAGE_LIMIT.max}`)
+      return c.json({ ok: true, ...(await storeOf(c, table).page({ limit: size, after: c.req.query('after') })) })
     })
 
     api.get(`${path}/:id`, async (c) => {
@@ -524,7 +676,11 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
   app.route('/api/v1', api)
   app.notFound((c) => c.json({ ok: false, error: `no such endpoint: ${c.req.method} ${c.req.path}` }, 404))
   app.onError((error, c) => {
-    if (error instanceof ApiError) return c.json({ ok: false, error: error.message, details: error.details }, error.status)
+    if (error instanceof ApiError) {
+      const retryAfter = (error.details as { retryAfter?: number } | undefined)?.retryAfter
+      if (error.status === 429 && retryAfter) c.header('retry-after', String(retryAfter))
+      return c.json({ ok: false, error: error.message, details: error.details }, error.status)
+    }
     console.error(error)
     return c.json({ ok: false, error: 'something went wrong on the server' }, 500)
   })

@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "@lndrstrll/pomuku-server": "*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0"
   }
 }

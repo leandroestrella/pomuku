@@ -8,12 +8,12 @@
  */
 import type { Database, SqlValue, Statement } from './db/types.js'
 import { actionOf, diffFields, type HistoryEntry } from './history.js'
-import { randomId, uniqueId, validateRow, type FieldError, type InputOf, type RowOf, type Table } from './schema.js'
+import { randomId, uniqueId, validateRow, validateValue, type ColumnKind, type FieldError, type InputOf, type RowOf, type Table } from './schema.js'
 import { dbName, encode, fromDb, reader } from './sql.js'
 
 /** An error with the http status it should be answered with. */
 export class ApiError extends Error {
-  status: 400 | 401 | 403 | 404 | 409 | 422 | 502 | 503
+  status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 502 | 503
   details?: unknown
   constructor(status: ApiError['status'], message: string, details?: unknown) {
     super(message)
@@ -32,6 +32,24 @@ export interface Change {
   entity: string
   id: string
   op: 'upsert' | 'delete'
+}
+
+/** The kinds of column a page of rows can be narrowed by: one value each, compared as it is. */
+export const FILTERABLE: readonly ColumnKind[] = ['text', 'integer', 'number', 'boolean', 'date']
+
+export interface PageOptions {
+  /** How many rows, at most. */
+  limit: number
+  /** The id of the last row of the page before; the page starts after it. */
+  after?: string
+  /** Only the rows whose fields equal these values; null matches an empty field. */
+  where?: Record<string, unknown>
+}
+
+export interface Page<Row> {
+  rows: Row[]
+  /** What to send as `after` for the next page; null on the last one. */
+  next: string | null
 }
 
 export interface StoreContext {
@@ -101,6 +119,52 @@ export function store<T extends Table>(context: StoreContext, table: T) {
   async function list(): Promise<Row[]> {
     const result = await db.query(`SELECT * FROM ${table.name} ORDER BY id`)
     return result.rows.map(reader(table))
+  }
+
+  /**
+   * A page of rows, in id order. Each page is found from the id it starts
+   * after, so reading the tenth page costs no more than the first, and rows
+   * added or removed in between don't shift the pages still to come.
+   */
+  async function page(options: PageOptions): Promise<Page<Row>> {
+    const conditions: string[] = []
+    const params: SqlValue[] = []
+    if (options.after !== undefined) {
+      conditions.push('id > ?')
+      params.push(options.after)
+    }
+    const errors: FieldError[] = []
+    for (const [key, raw] of Object.entries(options.where ?? {})) {
+      const column = table.columns[key]
+      if (key === 'id') {
+        conditions.push('id = ?')
+        params.push(String(raw))
+        continue
+      }
+      if (!column) {
+        errors.push({ field: key, message: 'is not a field of this table' })
+        continue
+      }
+      if (!FILTERABLE.includes(column.kind)) {
+        errors.push({ field: key, message: 'is a list or json field, which rows cannot be narrowed by' })
+        continue
+      }
+      // checked as a save would be, less what a save requires: null finds the empty ones
+      const checked = raw === null ? { value: null } : validateValue({ ...column, required: false, check: undefined }, raw)
+      if ('message' in checked) errors.push({ field: key, message: checked.message })
+      else if (checked.value === null) conditions.push(`${dbName(key)} IS NULL`)
+      else {
+        conditions.push(`${dbName(key)} = ?`)
+        params.push(encode(column, checked.value))
+      }
+    }
+    if (errors.length) throw invalid(errors)
+    const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    // one row more than asked tells whether there's a next page
+    const result = await db.query(`SELECT * FROM ${table.name} ${filter} ORDER BY id LIMIT ?`, [...params, options.limit + 1])
+    const read = reader(table)
+    const rows = result.rows.slice(0, options.limit).map(read)
+    return { rows, next: result.rows.length > options.limit ? rows[rows.length - 1]!.id : null }
   }
 
   /**
@@ -192,7 +256,7 @@ export function store<T extends Table>(context: StoreContext, table: T) {
     context.changes.push(change)
   }
 
-  return { get, list, create, update, remove }
+  return { get, list, page, create, update, remove }
 }
 
 export type Store<T extends Table> = ReturnType<typeof store<T>>

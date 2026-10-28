@@ -1,8 +1,6 @@
 # @lndrstrll/pomuku-server
 
-pomuku's backend core: the part every app's backend is built from. an app declares its schema and gets a [hono](https://hono.dev) app with sign-in, access tokens, a users allowlist, a history log, rest routes for every table, and a google sheet kept in sync both ways. it runs on cloudflare workers with a d1 database; the database sits behind a small adapter, so the same app runs on node with sqlite.
-
-the api description and the mcp endpoint build on this and aren't here yet.
+pomuku's backend core: the part every app's backend is built from. an app declares its schema and gets a [hono](https://hono.dev) app with sign-in, access tokens, a users allowlist, a history log, rest routes for every table, an openapi description of them, an mcp endpoint for ai assistants, and a google sheet kept in sync both ways. it runs on cloudflare workers with a d1 database; the database sits behind a small adapter, so the same app runs on node with sqlite.
 
 ## an app in two files
 
@@ -68,16 +66,18 @@ a tab kept whole is only ever read from the sheet, in its turn of a pull, and an
 
 ## what the app answers
 
-everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok: false, error, details? }`, and uses real status codes: 400 a body that isn't json, 401 not signed in, 403 not allowed, 404 no such row, 409 an outdated save, 422 a row that doesn't validate.
+everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok: false, error, details? }`, and uses real status codes: 400 a body that isn't json, 401 not signed in, 403 not allowed, 404 no such row, 409 an outdated save, 422 a row that doesn't validate, 429 an access token over its limits.
 
 | route | who | what |
 | --- | --- | --- |
 | `GET /health` | anyone | the app's name and version; doesn't touch the database |
+| `GET /openapi.json` | anyone | the api as an openapi 3.1 document, made from the schema; it holds no data |
+| `POST /mcp` | a token | the tables as tools for an ai assistant (below) |
 | `POST /session` | anyone | `{ credential }`, a google id token → `{ token, expiresAt, user }` |
 | `GET /session` | signed in | who the token belongs to |
 | `PATCH /session` | a person | `{ language }`: the language their account opens in |
 | `DELETE /session` | a person | signs out |
-| `GET /<table>` | the table's `read` | every row |
+| `GET /<table>` | the table's `read` | every row; with `?limit=` (100 at most), a page, and `next` to send as `?after=` for the one that follows |
 | `GET /<table>/:id` | the table's `read` | one row |
 | `POST /<table>` | the table's `write` | adds a row; the id is minted. with an `x-request-id` header, the same request sent again adds nothing and gets the row it made |
 | `PATCH /<table>/:id` | the table's `write` | changes the fields sent; with `rev`, refused if the row was saved since |
@@ -97,6 +97,41 @@ the web app is served from another origin, so nothing uses cookies: every reques
 - **people** sign in with google. the browser sends google's id token once; its signature is checked here against google's published keys, which are fetched rarely and kept. the email has to be on the users table. the answer is a session token (`pms_…`, 30 days), and the email itself never goes back to the browser.
 - **machines** use access tokens (`pmt_…`) that an admin makes, with a name and a `read` or `write` scope. the token is shown once; only its hash is kept. revoking one stops it at once. a token can read and write tables open to members, never what's kept for admins.
 - **admins** are users whose role is `admin`, plus the emails in `ADMIN_EMAILS`, who get in even with an empty users table. that's how the first person signs in.
+
+## for assistants and other tools
+
+**the openapi description.** `GET /api/v1/openapi.json` describes every route: each table's rows, what adding and changing one takes (types, required fields, the values a field allows, from the schema), who may call it. the app's own endpoints (`routes`) are named in it too, though the schema can't say what they take. a tool that reads openapi, or a person writing a client, starts there.
+
+**the mcp endpoint.** `/api/v1/mcp` speaks the model context protocol over streamable http, built on the official typescript sdk: an assistant (claude, or any mcp client) reads and changes the app's data with tools. it's authorised with an access token, sent as `authorization: bearer pmt_…`; there's no oauth sign-in yet. for claude code:
+
+```sh
+claude mcp add --transport http library https://<the worker's address>/api/v1/mcp --header "Authorization: Bearer pmt_…"
+```
+
+each table gets five tools, offered as far as the token may use them (a read token sees only the first two):
+
+| tool | what |
+| --- | --- |
+| `<table>_list` | rows in id order, a page at a time: `limit` (50, 100 at most), and `next` to pass as `after` for the following page. `where` keeps only the rows whose fields equal the values given (`{ "author": "Jane Austen" }`, `null` for an empty field); list and json fields can't be compared |
+| `<table>_get` | one row by its id |
+| `<table>_create` | adds a row with the fields given; the id is minted |
+| `<table>_update` | changes the fields given; with `rev`, refused if the row was saved since |
+| `<table>_delete` | asks first: without `confirm: true` nothing is removed and the answer shows the row that would be |
+
+plus `history_list`, the log newest first (`limit`, and `before` with the smallest `seq` seen), when the token may read it. the users table isn't offered: it names people by email and is kept for signed-in admins. nor are the app's own endpoints. each tool does what its rest route does, through the same code: a write is checked, logged in history under the token's name (`actor` is the name, `actorKind` is `token`) and pushed to the sheet. something refused (a row that doesn't validate, an outdated `rev`, a limit) comes back as the tool's error, with the status and what's wrong, for the assistant to put right.
+
+the endpoint holds nothing between requests: each one gets a server of its own, made for the token that sent it, which is what a worker wants. clients of the 2025 protocol and of the current one are both answered.
+
+**limits per token.** an assistant in a loop, or a script gone wrong, could spend the free plan's daily allowance for the whole app: 100,000 requests and 100,000 rows written. so each access token is held to
+
+- **60 requests a minute.** a token that never stops makes some 86,000 in a day, under the plan's 100,000. it's counted by each running copy of the worker, so it holds a runaway client back rather than drawing an exact line; and a refused request still counts as a request with cloudflare, so a client that ignores the 429 goes on costing them.
+- **5,000 rows written a day** (utc), as d1 counts them: a save writes 3 or 4, so some 1,300 saves, a twentieth of the plan. it's kept on the token's row in the database, so it holds across every copy of the worker. once it's reached, writes are refused until the next day and reads go on. keeping the count costs one row written per request that wrote.
+
+a request over a limit is answered 429 with `retry-after`. people signed in aren't limited. an app sets its own:
+
+```ts
+createApp({ name: 'library', schema, limits: { requestsPerMinute: 120, rowsWrittenPerDay: 20_000 } })  // Infinity for none
+```
 
 ## every write
 
@@ -136,6 +171,8 @@ each table mirrors a tab of the app's google sheet, column by column, found by h
 
 ## the database
 
+the columns an access token's daily count is kept in (`tokens.written_on`, `tokens.rows_written`) came with version 0.2: an app moving to it writes the migration that adds them (`npm run migrations`) and applies it before deploying, or every request with an access token fails.
+
 `migrate(database, schema)` creates what the schema needs and is safe to run again; tests and a node host use it. for d1, `pomuku-migrations --schema src/schema.ts` writes the next numbered `.sql` file into `migrations/` for `wrangler d1 migrations apply`.
 
 migrations only add. a table or column the schema no longer has is left in place and reported, never dropped.
@@ -162,6 +199,8 @@ d1 counts rows read and written, and caps both by the day. measured by the examp
 | a public read of one row | 1 | 0 |
 | a public read of a table | one per row | 0 |
 | any signed-in request | 2 more (the session and its user) | 0 |
+| a request with an access token | 1 more (the token) | 1 more, when it wrote (its count for the day) |
+| a page of a table | the rows on it, and one | 0 |
 | sign in | 4 | 3 |
 | add a row | 2 | 4 |
 | change a row | 4 | 3 |

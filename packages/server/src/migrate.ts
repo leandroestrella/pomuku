@@ -39,6 +39,9 @@ const SYSTEM: Snapshot['tables'] = {
     created_by: 'TEXT NOT NULL',
     last_used_on: 'TEXT',
     revoked_at: 'TEXT',
+    // the rows a token's requests wrote on the day named: what its daily limit is held to
+    written_on: 'TEXT',
+    rows_written: 'INTEGER NOT NULL DEFAULT 0',
   },
   // seq is sqlite's own row number: counting it separately (autoincrement)
   // would cost a second row written on every save, here and in the outbox

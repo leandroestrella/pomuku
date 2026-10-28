@@ -72,20 +72,29 @@ async function reach(url, options, attempts = 4) {
 }
 
 const sent = []
-async function send(label, method, path, { token, body } = {}) {
+async function send(label, method, path, { token, body, headers = {} } = {}) {
   // each request is told apart in the logs by a query of its own
   const mark = randomBytes(6).toString('hex')
   const response = await reach(`${base}/api/v1${path}${path.includes('?') ? '&' : '?'}m=${mark}`, {
     method,
-    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
   })
-  const json = await response.json()
+  // an mcp answer may come as a stream of events rather than json
+  const json = await response.json().catch(() => null)
   // the log stream drops events when requests come quickly
   await sleep(700)
   sent.push({ label, mark, status: response.status, timing: response.headers.get('server-timing') ?? '' })
   return json
 }
+
+/** An mcp request, as a client of the 2025 protocol sends it: each one stands alone. */
+const mcp = (label, token, method, params) =>
+  send(label, 'POST', '/mcp', {
+    token,
+    body: { jsonrpc: '2.0', id: 1, method, params },
+    headers: { accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' },
+  })
 
 const b64 = (value) => Buffer.from(value).toString('base64url')
 const { keys } = await (await reach('https://www.googleapis.com/oauth2/v3/certs')).json()
@@ -109,6 +118,8 @@ for (let i = 0; i < times; i++) {
   await send('PATCH /books/:id', 'PATCH', `/books/${created.row.id}`, { token: session, body: { rev: 1, borrowed: true, loanDate: '2026-10-02' } })
   await send('DELETE /books/:id', 'DELETE', `/books/${created.row.id}`, { token: session })
   await send('GET /history (100 entries)', 'GET', '/history', { token: session })
+  await mcp('POST /mcp tools/list', made.token, 'tools/list', {})
+  await mcp('POST /mcp books_list (100 rows)', made.token, 'tools/call', { name: 'books_list', arguments: { limit: 100 } })
 }
 await send('DELETE /tokens/:id', 'DELETE', `/tokens/${made.id}`, { token: session })
 

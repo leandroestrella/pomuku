@@ -166,5 +166,20 @@ the tests. A change to the sheet script is copied from
 `server/node_modules/@lndrstrll/pomuku-server/sheet-script/Code.js` into
 `apps-script/sync.js` (below its first comment) and pushed again.
 
-An MCP endpoint, for an assistant to read and act on the app with its own
-access token, will come with a later version of pomuku's server package.
+## Using the app from an assistant
+
+The worker has an MCP endpoint, for an assistant to read and change the app's
+data with tools, at `https://<the worker's address>/api/v1/mcp`. An admin
+makes it an access token (`POST /api/v1/tokens`, with a name and a `read` or
+`write` scope), and the assistant sends it with every request. For Claude
+Code:
+
+```sh
+claude mcp add --transport http {{app}} https://<the worker's address>/api/v1/mcp --header "Authorization: Bearer pmt_…"
+```
+
+Every change it makes is in the history under the token's name, removing a row
+asks for confirmation, and each token is held to 60 requests a minute and
+5,000 rows written a day. `https://<the worker's address>/api/v1/openapi.json`
+describes the whole api for any other tool. The server package's README has
+the details.
