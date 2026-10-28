@@ -1,0 +1,8 @@
+{
+  "extends": "@lndrstrll/pomuku-config/tsconfig/app.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"] }
+  },
+  // the backend's schema gives the web app its row types
+  "include": ["src", "../server/src/schema.ts"]
+}

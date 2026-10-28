@@ -47,3 +47,5 @@ git push
 ## after publishing
 
 each app moves to the new version in its own repo (`npm install @lndrstrll/pomuku-server@0.x.y` and the others it uses), runs its tests, and deploys its worker and web app as usual. a change to `packages/server/sheet-script/Code.js` also has to be pushed to each app's sheets with clasp, as its changelog line says.
+
+a new app starts from `packages/create-app`, published with the others at the same version, so it depends on the version just released. whatever a change asks of the apps (a new setting, a new step) is made in its template too, in the same commit; `npm test` makes an app from it and builds it.

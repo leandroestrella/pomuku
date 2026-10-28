@@ -49,6 +49,14 @@ la buccia conta. queste app sono nate con un foglio google come unico database, 
 - 🌍 english, italiano ed español
 - 🏠 installabile in proprio: ogni app è un repo pubblico da clonare e far girare su un normale hosting condiviso
 
+## iniziare una nuova app
+
+```sh
+npm create @lndrstrll/pomuku mia-app
+```
+
+crea il repo di una nuova app con tutto funzionante dal primo commit: il backend con uno schema, le migrazioni e i test, una web app sui pacchetti condivisi, lo script di sincronizzazione del foglio, i readme in english, italiano e español, e le impostazioni di un'istanza dev e di una di produzione in file che git ignora. [packages/create-app](packages/create-app/README.md) dice cosa contiene.
+
 ## in una frase
 
 > pomuku è un organismo generativo per il software: un'unica sorgente comune da cui crescono app indipendenti e installabili in proprio, ognuna con i dati in un foglio di calcolo che è tuo.

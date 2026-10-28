@@ -1,0 +1,33 @@
+{
+  "name": "{{app}}-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "{{app}}'s web app (Vite + React), built on pomuku's web packages; reads and writes through the worker backend in ../server.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@lndrstrll/pomuku-auth": "^{{version}}",
+    "@lndrstrll/pomuku-data": "^{{version}}",
+    "@lndrstrll/pomuku-i18n": "^{{version}}",
+    "@lndrstrll/pomuku-server": "^{{version}}",
+    "@lndrstrll/pomuku-ui": "^{{version}}",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-i18next": "^17.0.9"
+  },
+  "devDependencies": {
+    "@lndrstrll/pomuku-config": "^{{version}}",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.1.1",
+    "vitest": "^5.0.3"
+  }
+}

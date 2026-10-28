@@ -1,0 +1,5 @@
+# Only push the sheet's script + manifest. Everything else stays local.
+**/**
+
+!appsscript.json
+!sync.js

@@ -49,6 +49,14 @@ the skin matters. these apps began with a google sheet as their only database, s
 - 🌍 english, italiano and español
 - 🏠 self-hostable: every app is a public repo you can clone and run on ordinary shared hosting
 
+## starting a new app
+
+```sh
+npm create @lndrstrll/pomuku my-app
+```
+
+makes a new app's repo with everything working from the first commit: its backend with a schema, migrations and tests, a web app on the shared packages, the sheet's sync script, readmes in english, italiano and español, and the settings of a dev and a production instance in files git ignores. [packages/create-app](packages/create-app/README.md) says what's in it.
+
 ## in one sentence
 
 > pomuku is a generative organism for software: one common source from which independent, self-hostable apps grow, each keeping its data in a spreadsheet you own.

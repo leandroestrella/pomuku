@@ -49,6 +49,14 @@ la cáscara importa. estas apps nacieron con una hoja de google como única base
 - 🌍 english, italiano y español
 - 🏠 para instalar por cuenta propia: cada app es un repo público que podés clonar y correr en un hosting compartido común
 
+## empezar una app nueva
+
+```sh
+npm create @lndrstrll/pomuku mi-app
+```
+
+crea el repo de una app nueva con todo funcionando desde el primer commit: su backend con un esquema, migraciones y pruebas, una app web sobre los paquetes compartidos, el script de sincronización de la hoja, readmes en english, italiano y español, y la configuración de una instancia dev y otra de producción en archivos que git ignora. [packages/create-app](packages/create-app/README.md) dice qué contiene.
+
 ## en una frase
 
 > pomuku es un organismo generativo para el software: una fuente común de la que crecen apps independientes y que cualquiera puede instalar, cada una con sus datos en una hoja de cálculo que es tuya.

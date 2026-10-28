@@ -122,7 +122,7 @@ every repo is public, so anyone can clone one app and run their own copy.
 | [i18n](../packages/i18n/README.md) | setup and shared strings in english, italiano and español |
 | [server](../packages/server/README.md) | the backend core: hono app factory, database adapter, sign-in, access tokens, history, sheet sync, images, backups, openapi, mcp |
 | [config](../packages/config/README.md) | shared tsconfig, lint, test and build presets |
-| create-app | the template a new app starts from |
+| [create-app](../packages/create-app/README.md) | the template a new app starts from, published as `@lndrstrll/create-pomuku` so that `npm create @lndrstrll/pomuku` finds it |
 
 it also holds [an example app](../examples/library), a backend and a web app, that the packages are tested against.
 
