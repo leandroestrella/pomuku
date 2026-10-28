@@ -6,7 +6,7 @@ the common source a family of small web apps grows from: one shared interface ki
 
 **pomuku** is an imagined organism: a fruit full of seeds. one fruit, many possible plants. *pom-* comes from the latin *pomum* and the italian *pomo* (fruit), and from the pomegranate, a single fruit holding hundreds of seeds. *-uku* means nothing at all; it's there to make the word sound small, soft and a little strange, more like a creature than a company. somewhere between a plant, a lab organism and a machine for growing apps.
 
-> status: planning. there's nothing to install yet. [architecture](docs/architecture.md) records what's being built and why.
+> status: in use. the packages are on npm as `@lndrstrll/pomuku-*`, and georgie and linkulino run on them; cibetti and flax are next. [architecture](docs/architecture.md) records what's built and why.
 
 ## the idea
 
