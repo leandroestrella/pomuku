@@ -47,6 +47,9 @@ function invalid(errors: FieldError[]): ApiError {
   return new ApiError(422, summary, errors)
 }
 
+/** Whether a write failed because the row's id is already in the table (d1 and node's sqlite word it alike). */
+const idTaken = (error: unknown) => /UNIQUE constraint failed: \w+\.id\b/.test(String((error as Error)?.message ?? error))
+
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ')
 
 /** The history and outbox entries of a write, each made only if the statement before it changed a row. */
@@ -116,22 +119,32 @@ export function store<T extends Table>(context: StoreContext, table: T) {
     }
     const values = checked.value as Input
     const taken = async (candidate: string) => (await db.query(`SELECT 1 FROM ${table.name} WHERE id = ?`, [candidate])).rows.length > 0
+    const mint = async () => uniqueId(table.id ? await table.id({ row: values, taken }) : randomId(), taken)
 
-    let id = options.id
-    if (id === undefined) id = await uniqueId(table.id ? await table.id({ row: values, taken }) : randomId(), taken)
-    else if (await taken(id)) throw new ApiError(409, `${id} already exists`)
-
-    const at = context.now().toISOString()
-    const after = { id, rev: 1, updatedAt: at, ...values } as Row
-    const columns = ['id', ...fields.map(dbName), 'rev', 'updated_at']
-    const params: SqlValue[] = [id, ...fields.map((key) => encode(table.columns[key]!, (values as Record<string, unknown>)[key])), 1, at]
-    const change: Change = { entity: table.name, id, op: 'upsert' }
-    await db.batch([
-      { sql: `INSERT INTO ${table.name} (${columns.join(', ')}) VALUES (${marks(columns.length)})`, params },
-      ...trail({ ...entryFor(id, null, after), at }, change, options.requestId ?? null),
-    ])
-    context.changes.push(change)
-    return after
+    if (options.id !== undefined && (await taken(options.id))) throw new ApiError(409, `${options.id} already exists`)
+    // two saves at the same moment can both find a minted id free; the one
+    // whose insert loses mints again, and gets the next free id
+    for (let attempt = 1; ; attempt++) {
+      const id = options.id ?? (await mint())
+      const at = context.now().toISOString()
+      const after = { id, rev: 1, updatedAt: at, ...values } as Row
+      const columns = ['id', ...fields.map(dbName), 'rev', 'updated_at']
+      const params: SqlValue[] = [id, ...fields.map((key) => encode(table.columns[key]!, (values as Record<string, unknown>)[key])), 1, at]
+      const change: Change = { entity: table.name, id, op: 'upsert' }
+      try {
+        await db.batch([
+          { sql: `INSERT INTO ${table.name} (${columns.join(', ')}) VALUES (${marks(columns.length)})`, params },
+          ...trail({ ...entryFor(id, null, after), at }, change, options.requestId ?? null),
+        ])
+      } catch (error) {
+        if (!idTaken(error)) throw error
+        if (options.id !== undefined) throw new ApiError(409, `${id} already exists`)
+        if (attempt >= 5) throw error
+        continue
+      }
+      context.changes.push(change)
+      return after
+    }
   }
 
   /**

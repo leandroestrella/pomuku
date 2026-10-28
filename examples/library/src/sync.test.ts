@@ -461,3 +461,27 @@ describe('rows read and written by a sync', () => {
     console.table(report)
   })
 })
+
+describe('an id minted in the sheet and in the app at once', () => {
+  beforeAll(() => start())
+
+  it('gives a new row another id when a save in the app takes the one it was minted during the pull', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.push(['Lady Susan', '', 'Jane Austen', '', 1871]))
+    const write = sheet.write
+    // the app's save lands after the pull has minted the id, before its rows go in
+    sheet.write = async (ranges) => {
+      if (!JSON.stringify(ranges).includes('"AUS-LAD-1871"')) return write(ranges)
+      sheet.write = write
+      await env.DB.prepare("INSERT INTO books (id, title, author, year, updated_at) VALUES ('AUS-LAD-1871', 'Lady Susan', 'Jane Austen', 1871, ?)")
+        .bind(clock.toISOString())
+        .run()
+      return write(ranges)
+    }
+    await syncNow()
+    expect(sheet.write).toBe(write)
+    // the app's row reaches the sheet too: one row each, under its own id
+    expect(catalog().filter((row) => row[0] === 'Lady Susan').map((row) => row[1]).sort()).toEqual(['AUS-LAD-1871', 'AUS-LAD-1871-2'])
+    expect(await book('AUS-LAD-1871-2')).toMatchObject({ title: 'Lady Susan', rev: 1 })
+    expect((await history())[0]).toMatchObject({ actor: 'sheet', action: 'create', entityId: 'AUS-LAD-1871-2' })
+  })
+})

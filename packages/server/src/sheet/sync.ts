@@ -333,6 +333,8 @@ export function createSync(options: SyncOptions) {
     const table = tables.get(due)
     let wrote = false
     const statements: Statement[] = []
+    // the id cells written for new rows, each with the insert that claims its id in the database
+    const unclaimed: { statement: number; cell: Range & { values: Cell[][] } }[] = []
 
     if (due.startsWith(TAB)) {
       // a tab kept whole: no rows to compare, the sheet's cells simply replace what was kept
@@ -403,6 +405,8 @@ export function createSync(options: SyncOptions) {
         for (const insert of plan.inserts) {
           const id = insert.id!
           const columns = ['id', ...fields.map(dbName), 'rev', 'updated_at']
+          const cell = minted.find((write) => write.values[0]![0] === id)
+          if (cell) unclaimed.push({ statement: statements.length, cell: { tab: cell.tab, range: cell.range, values: [['']] } })
           statements.push(
             {
               sql: `INSERT OR IGNORE INTO ${table.name} (${columns.join(', ')}) VALUES (${marks(columns.length)})`,
@@ -489,7 +493,14 @@ export function createSync(options: SyncOptions) {
       }
     }
     result.more = state.pending.length > 0
-    await db.batch([...statements, saveState(state)])
+    const results = await db.batch([...statements, saveState(state)])
+    // a save in the app took a minted id between the read and now: the sheet's
+    // row loses the id it was given, and the next pull mints it another
+    const lost = unclaimed.filter(({ statement }) => results[statement]?.changes === 0)
+    if (lost.length) {
+      await sheets.write(lost.map(({ cell }) => cell))
+      result.added -= lost.length
+    }
     return result
   }
 
