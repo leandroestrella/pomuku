@@ -512,3 +512,69 @@ describe('a sheet that already has a tab called Validation', () => {
     )
   })
 })
+
+describe('a tab larger than a part', () => {
+  const PART = 3
+  const book = (i: number): Cell[] => [`Book ${i}`, `B-${i}`, 'Some Author', '', 1990 + i, 'English', 'Ada', false]
+  /** The sync, one run at a time: each answer says which tab it looked at. */
+  const once = async () => (await call('POST', '/sync', { secret: SECRET })).json
+
+  beforeAll(async () => {
+    await start({ Catalog: [CATALOG, ...Array.from({ length: 8 }, (_, i) => book(i))], Users: [USERS] })
+    app = library({ verifyGoogleToken: google.verify, now: () => clock, sheets: () => sheet, syncPullRows: PART })
+    await syncNow()
+    expect((await call('GET', '/books')).json.rows).toHaveLength(8)
+  })
+
+  it('compares it a part per run, applying what changed in each, and removes nothing until the last part', async () => {
+    sheet.edit((tabs) => {
+      tabs.Catalog![1]![4] = 2001
+      tabs.Catalog![8]![4] = 2008
+    })
+    const runs = await syncNow()
+    // the users tab, then the catalog's three parts of 3, 3 and 2 rows
+    expect(runs.filter((run) => run.pulled.table === 'books').map((run) => run.pulled.applied)).toEqual([1, 0, 1])
+    expect((await call('GET', '/books/B-0')).json.row.year).toBe(2001)
+    expect((await call('GET', '/books/B-7')).json.row.year).toBe(2008)
+  })
+
+  it('archives a row deleted in the sheet once the last part has been compared, and only that row', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.splice(5, 1))
+    await syncNow()
+    const shelved = (await call('GET', '/books')).json.rows.filter((row: any) => !row.archived).map((row: any) => row.id)
+    expect(shelved.sort()).toEqual(['B-0', 'B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-7'])
+    expect((await call('GET', '/books/B-4')).json.row.archived).toBe(true)
+  })
+
+  it('loses nothing to rows moving between two parts of a pull, and takes their edits by the end of the round', async () => {
+    sheet.edit((tabs) => void (tabs.Catalog!.at(-1)![4] = 1700))
+    let run = await once()
+    while (run.pulled.table !== 'books') run = await once()
+    // after the first part, a row above is deleted, so every row below moves up one, and the last row is edited again
+    sheet.edit((tabs) => {
+      tabs.Catalog!.splice(1, 1)
+      tabs.Catalog!.at(-1)![4] = 1800
+    })
+    await syncNow()
+    expect((await call('GET', '/books/B-7')).json.row.year).toBe(1800)
+    const shelved = (await call('GET', '/books')).json.rows.filter((row: any) => !row.archived).map((row: any) => row.id)
+    expect(shelved.sort()).toEqual(['B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-7'])
+    expect(sheet.tabs[VALIDATION_TAB] ?? []).toEqual([])
+  })
+
+  it('lists problems from every part, a repeated id from an earlier part among them, and gives new rows in a later part an id', async () => {
+    sheet.edit((tabs) => {
+      tabs.Catalog![1]![4] = 'soon'
+      tabs.Catalog!.push(['Book again', 'B-1', 'Some Author', '', 1991], ['A new one', '', 'Ann Other', '', 2026])
+    })
+    await syncNow()
+    const listed = sheet.tabs[VALIDATION_TAB]!.slice(1).map((row) => [row[1], row[2], row[5]])
+    expect(listed).toEqual([
+      [2, 'B-1', 'must be a whole number'],
+      [8, 'B-1', 'this id is on an earlier row too; this row is ignored'],
+    ])
+    const added = catalog().at(-1)![1] as string
+    expect(added).toBe('OTH-NEW-2026')
+    expect((await call('GET', `/books/${added}`)).json.row.title).toBe('A new one')
+  })
+})

@@ -40,6 +40,8 @@ interface SyncState {
   pendingForeign: boolean
   checkedAt: string | null
   issues: Record<string, Issue[]>
+  /** A tab larger than one part, part of the way through: its next row, and the problems found so far. */
+  part: { table: string; next: number; issues: Issue[] } | null
 }
 
 export interface PushResult {
@@ -68,9 +70,15 @@ export interface SyncOptions {
   batch?: number
   /** How old the last look at the sheet has to be before a visit takes another. */
   visitMinutes?: number
+  /**
+   * The most rows of a tab a pull compares in one run; a larger tab is looked
+   * at a part per run. Each row compared costs cpu time, of which a request
+   * on the free plan gets 10 ms.
+   */
+  pullRows?: number
 }
 
-const EMPTY: SyncState = { marker: null, pending: [], pendingModified: null, pendingSeen: null, pendingForeign: false, checkedAt: null, issues: {} }
+const EMPTY: SyncState = { marker: null, pending: [], pendingModified: null, pendingSeen: null, pendingForeign: false, checkedAt: null, issues: {}, part: null }
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ')
 const snapshotKey = (table: Table, id: string) => `${table.name}:${id}`
 // a tab kept whole waits its turn in a round next to the tables, under this name
@@ -92,6 +100,7 @@ export function createSync(options: SyncOptions) {
   const { schema } = options
   const now = options.now ?? (() => new Date())
   const batch = options.batch ?? 100
+  const pullRows = options.pullRows ?? 100
   const visitMs = (options.visitMinutes ?? 5) * 60_000
   const tables = new Map<string, Table>([...Object.values(schema.tables), schema.users].map((table) => [table.name, table]))
   /** Everything a round looks at: each table's tab, then the tabs kept whole. */
@@ -357,25 +366,69 @@ export function createSync(options: SyncOptions) {
       state.pending.shift()
     } else {
       result.table = table.name
-      const [values] = await sheets.read([{ tab: table.tab }])
-      // every snapshot key of this table sits between `<table>:` and `<table>;`
-      const snapshots = await db.query<{ key: string; data: string }>('SELECT key, data FROM snapshot WHERE key >= ? AND key < ?', [
-        `${table.name}:`,
-        `${table.name};`,
+      // the header and one part of the tab; a tab no larger than a part is read whole at once
+      const first = state.part?.table === table.name ? state.part.next : 2
+      const [header, part] = await sheets.read([
+        { tab: table.tab, range: '1:1' },
+        { tab: table.tab, range: `${first}:${first + pullRows - 1}` },
       ])
-      const base = new Map(snapshots.rows.map((raw) => [raw.key.slice(table.name.length + 1), JSON.parse(raw.data) as Record<string, unknown>]))
-      if (values === null || values === undefined) {
+      const values = header === null || header === undefined ? null : [header[0] ?? [], ...(part ?? [])]
+      const whole = first === 2 && (part?.length ?? 0) < pullRows
+      const idColumn = values ? (headerIndex(values[0]).get(table.idHeader) ?? -1) : -1
+      const cleaned = (cell: Cell) => {
+        const typed = String(cell ?? '').trim()
+        return typed && table.cleanId ? table.cleanId(typed) : typed
+      }
+      // a tab in parts: its id column, read whole each time, says which rows are still on it
+      let onTab: Map<string, number> | undefined
+      let last = whole || idColumn === -1
+      if (values && !last) {
+        const [column] = await sheets.read([{ tab: table.tab, range: `${columnLetter(idColumn)}2:${columnLetter(idColumn)}` }])
+        onTab = new Map()
+        ;(column ?? []).forEach((cells, index) => {
+          const id = cleaned(cells[0])
+          if (id && !onTab!.has(id)) onTab!.set(id, index + 2)
+        })
+        last = first + pullRows - 1 >= (column?.length ?? 0) + 1
+      }
+      const partIds = idColumn === -1 ? [] : (values ?? []).slice(1).map((cells) => cleaned(cells[idColumn])).filter(Boolean)
+      const read = reader(table)
+      const rowEntry = (raw: any): [string, Record<string, unknown>] => [String(raw.id), read(raw) as Record<string, unknown>]
+      const snapshotEntry = (raw: any): [string, Record<string, unknown>] => [String(raw.key).slice(table.name.length + 1), JSON.parse(raw.data)]
+      const range = [`${table.name}:`, `${table.name};`]
+      let rows: Map<string, Record<string, unknown>>
+      let base: Map<string, Record<string, unknown>>
+      // how many rows of the table have been synced: the measure of a tab that lost most of them
+      let synced = 0
+      if (!values || whole || idColumn === -1) {
+        // every snapshot key of this table sits between `<table>:` and `<table>;`
+        base = new Map((await db.query('SELECT key, data FROM snapshot WHERE key >= ? AND key < ?', range)).rows.map(snapshotEntry))
+        rows = values ? new Map((await db.query(`SELECT * FROM ${table.name}`)).rows.map(rowEntry)) : new Map()
+        synced = base.size
+      } else {
+        // a part: its own rows, and once it's the last, the synced rows no longer on the tab
+        let wanted = partIds
+        if (last) {
+          const kept = await db.query<{ key: string }>('SELECT key FROM snapshot WHERE key >= ? AND key < ?', range)
+          const inDatabase = await db.query<{ id: string }>(`SELECT id FROM ${table.name}`)
+          synced = kept.rows.length
+          const away = [...kept.rows.map((raw) => raw.key.slice(table.name.length + 1)), ...inDatabase.rows.map((raw) => String(raw.id))]
+          wanted = [...new Set([...partIds, ...away.filter((id) => !onTab!.has(id))])]
+        }
+        base = await byId(db, (m) => `SELECT key, data FROM snapshot WHERE key IN (${m})`, wanted.map((id) => snapshotKey(table, id)), snapshotEntry)
+        rows = await byId(db, (m) => `SELECT * FROM ${table.name} WHERE id IN (${m})`, wanted, rowEntry)
+      }
+      if (values === null) {
         // a tab nothing was ever synced with isn't missing: the first save to its table creates it
         state.issues[table.name] = base.size ? [{ tab: table.tab, row: 0, id: '', field: '', value: '', problem: 'this tab is missing; nothing was synced' }] : []
+        state.part = null
         state.pending.shift()
       } else {
-        const read = reader(table)
         const fields = Object.keys(table.columns)
-        const rows = new Map((await db.query(`SELECT * FROM ${table.name}`)).rows.map((raw) => [String(raw.id), read(raw) as Record<string, unknown>]))
-        const plan = planPull({ table, values, rows, base, limit: batch })
+        const plan = planPull({ table, values, firstRow: first, onTab, rows, base, limit: batch })
 
         // a tab that lost most of its rows is more likely a slip than an intention
-        if (!request.removeMissing && plan.gone.length > 10 && plan.gone.length > base.size / 2) {
+        if (!request.removeMissing && plan.gone.length > 10 && plan.gone.length > synced / 2) {
           plan.issues.push({
             tab: table.tab, row: 0, id: '', field: '', value: String(plan.gone.length),
             problem: 'this many rows are missing from the tab; they were kept. to remove them, run the sync asking for missing rows to be removed',
@@ -385,15 +438,13 @@ export function createSync(options: SyncOptions) {
 
         // new rows get their id in the sheet first: if the database then fails,
         // the next pull finds the row with its id and adds it under that id
-        const sheetIds = new Set<string>()
-        for (const cells of values.slice(1)) {
-          const typed = String(cells[plan.idColumn] ?? '').trim()
-          if (typed) sheetIds.add(table.cleanId ? table.cleanId(typed) : typed)
-        }
+        const sheetIds = new Set<string>(onTab ? onTab.keys() : partIds)
         const minted: (Range & { values: Cell[][] })[] = []
         for (const insert of plan.inserts) {
           if (insert.id) continue
-          const taken = async (id: string) => rows.has(id) || sheetIds.has(id)
+          // a part holds only some of the table's rows; the database is asked about the others
+          const taken = async (id: string) =>
+            sheetIds.has(id) || rows.has(id) || (!!onTab && (await db.query(`SELECT 1 FROM ${table.name} WHERE id = ?`, [id])).rows.length > 0)
           insert.id = await uniqueId(table.id ? await table.id({ row: insert.values, taken }) : randomId(), taken)
           sheetIds.add(insert.id)
           minted.push({ tab: table.tab, range: `${columnLetter(plan.idColumn)}${insert.rowNumber}`, values: [[insert.id]] })
@@ -469,9 +520,19 @@ export function createSync(options: SyncOptions) {
         result.added = plan.inserts.length
         result.removed = plan.gone.length
         result.issues = plan.issues.length
-        // the state is saved with every sync, so a tab full of problems is cut short
-        state.issues[table.name] = plan.issues.slice(0, 200)
-        if (!plan.more) state.pending.shift()
+        // a part with more changes than a run applies is looked at again; otherwise the tab moves on to its next part, or is done
+        if (!plan.more) {
+          // a problem with the tab itself is found by every part; it's kept from the first
+          const found = [...(first === 2 ? [] : (state.part?.issues ?? [])), ...plan.issues.filter((issue) => first === 2 || issue.row > 0)]
+          // the state is saved with every sync, so a tab full of problems is cut short
+          if (last) {
+            state.issues[table.name] = found.slice(0, 200)
+            state.part = null
+            state.pending.shift()
+          } else {
+            state.part = { table: table.name, next: first + pullRows, issues: found.slice(0, 200) }
+          }
+        }
       }
     }
 

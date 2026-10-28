@@ -88,6 +88,8 @@ export interface AppOptions<S extends Schema, E extends Env = Env> {
   visitMinutes?: number
   /** The most rows a push sends, and the most changed rows a pull applies, in one run. */
   syncBatch?: number
+  /** The most rows of a tab a pull compares in one run; a larger tab is looked at a part per run. 100 when left out. */
+  syncPullRows?: number
   now?: () => Date
 }
 
@@ -125,7 +127,7 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     return d1(env.DB)
   })
 
-  const sync = createSync({ schema, now, visitMinutes: options.visitMinutes, batch: options.syncBatch })
+  const sync = createSync({ schema, now, visitMinutes: options.visitMinutes, batch: options.syncBatch, pullRows: options.syncPullRows })
   // one client per worker, so that its access token is kept between requests
   let google: { id: string; sheets: Sheets } | null = null
   const sheetsOf = (env: E): Sheets | null => {
