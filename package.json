@@ -18,10 +18,13 @@
     "test": "vitest run",
     "typecheck": "npm run build && npm run typecheck --workspaces --if-present",
     "lint": "oxlint packages examples",
-    "release": "npm run build && npm run check:packages && npm test && npm publish -w packages/i18n -w packages/data -w packages/config -w packages/server -w packages/ui -w packages/auth",
-    "check:packages": "node scripts/check-packages.mjs"
+    "release": "npm run build && npm run check:packages && npm test && changeset publish",
+    "check:packages": "node scripts/check-packages.mjs",
+    "changeset": "changeset",
+    "version-packages": "changeset version && npm install --package-lock-only"
   },
   "devDependencies": {
+    "@changesets/cli": "^2.31.1",
     "@cloudflare/workers-types": "^5.20261002.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^25",
