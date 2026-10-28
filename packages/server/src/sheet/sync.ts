@@ -23,6 +23,7 @@ import { columnLetter, headerIndex, readCell, toCell, type Cell } from './cells.
 import type { Range, Sheets, Written } from './google.js'
 import { planPull, same, type Issue } from './merge.js'
 
+/** The validation tab's name when the schema doesn't give one. */
 export const VALIDATION_TAB = 'Validation'
 const VALIDATION_HEADER = ['Tab', 'Row', 'ID', 'Column', 'Value', 'Problem']
 
@@ -507,14 +508,15 @@ export function createSync(options: SyncOptions) {
   /** Rewrites the sheet's validation tab: every value the last pulls couldn't take, and why. */
   async function writeIssues(sheets: Sheets, issues: Record<string, Issue[]>) {
     const rows = Object.values(issues).flat().map((issue) => [issue.tab, issue.row || '', issue.id, issue.field, issue.value, issue.problem])
-    const [existing] = await sheets.read([{ tab: VALIDATION_TAB, range: '1:1' }])
+    const tab = schema.validationTab ?? VALIDATION_TAB
+    const [existing] = await sheets.read([{ tab, range: '1:1' }])
     if (existing === null || existing === undefined) {
       if (rows.length === 0) return
-      await sheets.addTab(VALIDATION_TAB, VALIDATION_HEADER)
+      await sheets.addTab(tab, VALIDATION_HEADER)
     } else {
-      await sheets.clear({ tab: VALIDATION_TAB, range: 'A2:F' })
+      await sheets.clear({ tab, range: 'A2:F' })
     }
-    await sheets.write(rows.length ? [{ tab: VALIDATION_TAB, range: `A2:F${rows.length + 1}`, values: rows }] : [])
+    await sheets.write(rows.length ? [{ tab, range: `A2:F${rows.length + 1}`, values: rows }] : [])
   }
 
   // --- what starts a sync ---------------------------------------------------
@@ -524,7 +526,7 @@ export function createSync(options: SyncOptions) {
     const pushed = await push(db, sheets)
     const pulled = await pull(db, sheets, { always: true, removeMissing: request.removeMissing })
     lookedAt = now().getTime()
-    return { pushed, pulled, done: !pushed.more && !pulled.more }
+    return { pushed, pulled, done: !pushed.more && !pulled.more, validationTab: schema.validationTab ?? VALIDATION_TAB }
   }
 
   /** Someone opened the app: looks at the sheet if the last look is old enough. */

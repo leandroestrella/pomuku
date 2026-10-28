@@ -4,6 +4,7 @@
  * are tested in the server package; here it's the whole trip, both ways.
  */
 import { counting, createSync, d1, migrate, readTab, VALIDATION_TAB, type Cell } from '@lndrstrll/pomuku-server'
+import { defineSchema, table, text } from '@lndrstrll/pomuku-server/schema'
 import { databaseUse, memorySheets, testD1, testGoogle } from '@lndrstrll/pomuku-server/testing'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { schema } from './schema.js'
@@ -483,5 +484,31 @@ describe('an id minted in the sheet and in the app at once', () => {
     expect(catalog().filter((row) => row[0] === 'Lady Susan').map((row) => row[1]).sort()).toEqual(['AUS-LAD-1871', 'AUS-LAD-1871-2'])
     expect(await book('AUS-LAD-1871-2')).toMatchObject({ title: 'Lady Susan', rev: 1 })
     expect((await history())[0]).toMatchObject({ actor: 'sheet', action: 'create', entityId: 'AUS-LAD-1871-2' })
+  })
+})
+
+describe('a sheet that already has a tab called Validation', () => {
+  const own = [['Checked by', 'On'], ['Ada', '2026-10-01']]
+
+  beforeAll(async () => {
+    await start({ Catalog: [CATALOG], Users: [USERS], Validation: own.map((row) => [...row]) })
+    app = library({ verifyGoogleToken: google.verify, now: () => clock, sheets: () => sheet, schema: { ...schema, validationTab: 'Sync problems' } })
+  })
+
+  it('lists the problems on the tab the app names, and leaves that one alone', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.push(['', '', 'Nobody', '', 1900]))
+    const [round] = await syncNow()
+    expect(round.validationTab).toBe('Sync problems')
+    expect(sheet.tabs['Sync problems']).toEqual([
+      ['Tab', 'Row', 'ID', 'Column', 'Value', 'Problem'],
+      ['Catalog', 2, '', 'Title', '', 'is required; the row was not added'],
+    ])
+    expect(sheet.tabs.Validation).toEqual(own)
+  })
+
+  it('refuses a validation tab that is one the sync reads', () => {
+    expect(() => defineSchema({ tables: { books: table({ tab: 'Catalog', columns: { title: text('Title') } }) }, validationTab: 'Catalog' })).toThrow(
+      'the validation tab "Catalog" is a tab the sync reads',
+    )
   })
 })

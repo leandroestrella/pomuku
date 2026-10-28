@@ -59,6 +59,8 @@ export const schema = defineSchema({
   userHeaders: { name: 'Owner' },
   // tabs that aren't tables (no id column: option lists, a grouped outline), kept whole
   tabs: { zones: 'Zones', lists: 'Lists' },
+  // where the sync lists what it couldn't take; `Validation` unless the sheet already uses that name
+  validationTab: 'Sync problems',
 })
 ```
 
@@ -115,7 +117,7 @@ each table mirrors a tab of the app's google sheet, column by column, found by h
 | a new row without an id | added, and its id written back to the sheet |
 | a new row with an id | added under that id; this is how a first import reads an existing sheet |
 | a row deleted | archived, if the table has a boolean `archived` column; otherwise removed, its fields kept in history |
-| a value that doesn't validate | skipped, and listed on the sheet's `Validation` tab until it's fixed |
+| a value that doesn't validate | skipped, and listed on the sheet's validation tab (`Validation`, or the schema's `validationTab`) until it's fixed; the sync clears that tab each time, so nothing else belongs on it |
 | a tab that lost more than half its rows | kept as it was, and reported; `POST /sync?missing=remove` says it was meant |
 | a tab or an id column missing | nothing is synced from that tab, and it's reported |
 | a tab kept whole changed | what the app keeps of it is replaced; if the tab goes missing, the last copy stays and it's reported |

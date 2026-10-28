@@ -112,6 +112,8 @@ export interface Schema<T extends Record<string, Table> = Record<string, Table>>
   users: Table
   /** Tabs kept whole, as the sheet has them: name → the tab's name in the sheet. */
   tabs: Record<string, string>
+  /** The tab the sync lists what it couldn't take on, clearing it each time. */
+  validationTab: string
 }
 
 const NAME = /^[a-z][a-zA-Z0-9]*$/
@@ -158,6 +160,12 @@ export interface SchemaOptions<T extends Record<string, Omit<Table, 'name'>>> {
    * only ever read from the sheet; the app's own endpoints make sense of it.
    */
   tabs?: Record<string, string>
+  /**
+   * The tab the sync lists what it couldn't take on; `Validation` unless the
+   * sheet already has a tab of that name for something else. The sync clears
+   * it each time, so it must be a tab nothing else is kept on.
+   */
+  validationTab?: string
 }
 
 export function defineSchema<const T extends Record<string, Omit<Table, 'name'>>>(
@@ -192,7 +200,10 @@ export function defineSchema<const T extends Record<string, Omit<Table, 'name'>>
     idGiven: true,
     cleanId: (email) => email.trim().toLowerCase(),
   }
-  return { tables, users, tabs: { ...options.tabs } } as Schema<{ [K in keyof T]: T[K] & { name: K & string } }>
+  const validationTab = options.validationTab?.trim() || 'Validation'
+  const synced = [users.tab, ...Object.values(tables).map((table) => table.tab), ...Object.values(options.tabs ?? {})]
+  if (synced.includes(validationTab)) throw new Error(`the validation tab "${validationTab}" is a tab the sync reads; name another one`)
+  return { tables, users, tabs: { ...options.tabs }, validationTab } as Schema<{ [K in keyof T]: T[K] & { name: K & string } }>
 }
 
 // --- validation -------------------------------------------------------------
