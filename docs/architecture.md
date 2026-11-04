@@ -55,7 +55,7 @@ the app reads and writes only its own database. the sheet stays a complete, edit
 
 the sheet's header names are the contract, as they already are today: columns can be reordered freely, but renaming a header breaks the mapping until the schema is updated.
 
-**sync now.** a tiny script bound to the sheet adds a menu to run a pull immediately after a bulk edit, calling the backend's sync endpoint with a shared secret. an on-edit trigger can nudge it automatically. apps script's slowness doesn't matter here: nobody is waiting on it.
+**sync now.** a tiny script bound to the sheet adds a menu to run a pull immediately after a bulk edit, calling the backend's sync endpoint with a shared secret. the same menu can also make edits sync by themselves: it installs a trigger on the sheet that asks for a pull shortly after someone edits (an installable trigger, since a simple `onEdit` isn't allowed to call out to the backend). it stays optional, per sheet: the menu and the pull on a visit are enough on their own. apps script's slowness doesn't matter here: nobody is waiting on it.
 
 **first import.** moving an app onto pomuku starts by building its database from the existing sheet. it's the same pull, run until every row is in: a row with an id keeps it, a row without one gets one.
 
@@ -150,4 +150,3 @@ why not one repo for everything: a stranger who wants their own cibetti should b
 - whether mcp clients will need oauth, or access tokens are enough
 - whether the api moves to the apps' own domain (the dns goes to cloudflare) or stays on `workers.dev`
 - whether the web builds move to cloudflare too, or stay on the shared host
-- whether the sheet's on-edit trigger is worth having, or the "sync now" menu and the pull on a visit are enough
