@@ -157,7 +157,7 @@ each table mirrors a tab of the app's google sheet, column by column, found by h
 | a tab or an id column missing | nothing is synced from that tab, and it's reported |
 | a tab kept whole changed | what the app keeps of it is replaced; if the tab goes missing, the last copy stays and it's reported |
 
-**a first import** is the same pull: with an empty database and an existing sheet, "sync now" adds every row, a hundred per request, until it's done.
+**a first import** is the same pull: with an empty database and an existing sheet, "sync now" adds every row, fifty per request, until it's done.
 
 **a scheduled trigger** isn't needed, but an app that wants one as a safety net can add it: `scheduled: (_event, env, ctx) => ctx.waitUntil(app.sync(env))`.
 
@@ -243,7 +243,19 @@ the sync was measured on 3 october 2026 on the first real app, against google it
 | a pull of a small tab, or of a tab kept whole | 3–9 ms | 4–7 | 1 |
 | a first import, 100 rows added per request | 18–38 ms | up to 603 | 5 per row |
 
-a pull of the large tab took twice the 10 ms the plan allows. cloudflare let every one of them finish (it tolerates occasional overruns, and ends workers that go over consistently), but a pull now compares at most 100 rows of a tab per request (`syncPullRows` in the app's options): a larger tab is looked at a part per request, the next part in the next run of the sync, and the sheet's sync menu runs them one after the other. each part also reads the tab's id column whole, which is what tells a row repeated from an earlier part and a row deleted from the sheet; rows deleted are only looked for once the last part has been compared. a row that moves from one part to another while a pull is under way (a row above it deleted or added) is compared in the round that follows, which the sheet's change starts. the 100 is estimated from the measurement above (about 0.05 ms per row of 20 columns) and wants measuring again on the real sheets. a first import is five requests of that size, once.
+a pull of the large tab took twice the 10 ms the plan allows. cloudflare let every one of them finish (it tolerates occasional overruns, and ends workers that go over consistently), but a pull now compares at most 50 rows of a tab per request (`syncPullRows` in the app's options): a larger tab is looked at a part per request, the next part in the next run of the sync, and the sheet's sync menu runs them one after the other. each part also reads the tab's id column whole, which is what tells a row repeated from an earlier part and a row deleted from the sheet; rows deleted are only looked for once the last part has been compared, and the database itself picks them out, so only those come back to the worker. a row that moves from one part to another while a pull is under way (a row above it deleted or added) is compared in the round that follows, which the sheet's change starts.
+
+the size of a part was measured on 4 november 2026, on the dev copies of the same two apps' sheets (the 380-row catalog, and an expenses tab of about 230 rows of 12 columns), nothing changed, three rounds each:
+
+| rows per part | cpu per part | the last part |
+| --- | --- | --- |
+| 100 | 9–12 ms | 7–10 ms, every key of the table read |
+| 50 | 5–9 ms, once 11 | 6–8 ms, only the rows gone read |
+| 25 | 5–8 ms | 10 ms, every key of the table read |
+
+a part's cost doesn't fall much below 5 ms however small it is, while the number of requests a round takes doubles each time it's halved, so 50 is the default. a large share of the time goes to the rows the worker receives (from the database and from google), not to comparing them: the same parts run in node, on a laptop, in 1.5–4 ms with the database included. the first request a new copy of the worker answers (just after a deploy, or after a quiet while) costs 7–15 ms more, whatever it does: 16–25 ms for a part, 16 ms for a three-row tab. that can't be made smaller by comparing fewer rows. a first import adds up to 50 rows per request, so the catalog's is eight requests, once.
+
+the mcp endpoint, measured the same day on the expenses: `tools/list` 6 ms (13 on a new copy of the worker), `<table>_list` with a page of 100 rows, its most, 8–9 ms, where the rest route reads the whole table of 167 rows in 3 ms. the tool's answer is the rows written out as text inside a json-rpc message, sent as a stream event.
 
 a whole-table read is the one that grows with the app's data: about 4 ms per 1000 rows of 8 columns, so a table several times that size, or much wider, needs measuring before it's read in one request. [examples/library/scripts/cpu.mjs](../../examples/library/scripts/cpu.mjs) repeats the measurement.
 

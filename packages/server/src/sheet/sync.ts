@@ -100,7 +100,7 @@ export function createSync(options: SyncOptions) {
   const { schema } = options
   const now = options.now ?? (() => new Date())
   const batch = options.batch ?? 100
-  const pullRows = options.pullRows ?? 100
+  const pullRows = options.pullRows ?? 50
   const visitMs = (options.visitMinutes ?? 5) * 60_000
   const tables = new Map<string, Table>([...Object.values(schema.tables), schema.users].map((table) => [table.name, table]))
   /** Everything a round looks at: each table's tab, then the tabs kept whole. */
@@ -409,11 +409,21 @@ export function createSync(options: SyncOptions) {
         // a part: its own rows, and once it's the last, the synced rows no longer on the tab
         let wanted = partIds
         if (last) {
-          const kept = await db.query<{ key: string }>('SELECT key FROM snapshot WHERE key >= ? AND key < ?', range)
-          const inDatabase = await db.query<{ id: string }>(`SELECT id FROM ${table.name}`)
-          synced = kept.rows.length
-          const away = [...kept.rows.map((raw) => raw.key.slice(table.name.length + 1)), ...inDatabase.rows.map((raw) => String(raw.id))]
-          wanted = [...new Set([...partIds, ...away.filter((id) => !onTab!.has(id))])]
+          // the database picks out the ids no longer on the tab, so only those come back:
+          // every key of a large table, sent to the worker and compared there, cost more cpu than a whole part
+          const onTabIds = JSON.stringify([...onTab!.keys()])
+          const idFrom = table.name.length + 2 // where the id starts in `<table>:<id>`, counting from 1
+          const [kept, away] = await db.batch([
+            { sql: 'SELECT count(*) AS n FROM snapshot WHERE key >= ? AND key < ?', params: range },
+            {
+              sql:
+                `SELECT substr(key, ?) AS id FROM snapshot WHERE key >= ? AND key < ? AND substr(key, ?) NOT IN (SELECT value FROM json_each(?)) ` +
+                `UNION SELECT id FROM ${table.name} WHERE id NOT IN (SELECT value FROM json_each(?))`,
+              params: [idFrom, ...range, idFrom, onTabIds, onTabIds],
+            },
+          ])
+          synced = Number(kept!.rows[0]?.n ?? 0)
+          wanted = [...new Set([...partIds, ...away!.rows.map((raw) => String(raw.id))])]
         }
         base = await byId(db, (m) => `SELECT key, data FROM snapshot WHERE key IN (${m})`, wanted.map((id) => snapshotKey(table, id)), snapshotEntry)
         rows = await byId(db, (m) => `SELECT * FROM ${table.name} WHERE id IN (${m})`, wanted, rowEntry)

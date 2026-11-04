@@ -116,7 +116,7 @@ export interface AppOptions<S extends Schema, E extends Env = Env> {
   visitMinutes?: number
   /** The most rows a push sends, and the most changed rows a pull applies, in one run. */
   syncBatch?: number
-  /** The most rows of a tab a pull compares in one run; a larger tab is looked at a part per run. 100 when left out. */
+  /** The most rows of a tab a pull compares in one run; a larger tab is looked at a part per run. 50 when left out. */
   syncPullRows?: number
   now?: () => Date
 }
