@@ -75,7 +75,6 @@ the first plan was hono on node on the shared host the apps already use. the hos
 - **the daily caps:** d1's free plan allows 5 million rows read and 100,000 written a day, and fails queries until midnight utc beyond that; workers allow 100,000 requests a day. a save counts as 3 rows written; reading a whole table counts every row, which the apps' device copies keep rare.
 - **database:** d1 behind a small adapter, so `node:sqlite`, `better-sqlite3` or mysql can replace it on another host.
 - **work after the answer:** a worker can keep working once the response has gone out, which is how a save pushes to the sheet without making anyone wait.
-- **address:** a worker gets a `workers.dev` address for free. serving the api from the app's own domain needs the domain's dns moved to cloudflare; until then the web app, still served from the shared host, calls the api across origins, with cors and tokens instead of cookies.
 - **portability:** hono runs unchanged on node, cloudflare workers, bun and deno, so a self-hoster, or pomuku itself later, can run on a vps or docker with no rewrite.
 
 alternatives considered:
@@ -88,6 +87,15 @@ alternatives considered:
 | php on the shared host | fast there (0.14–0.28 s with sqlite), on a host already paid for, with no plan limits; but the logic would be rewritten in php, and every rule the browser also needs would live in two languages for good |
 | supabase | the free tier pauses a project after 7 days without use, a bad fit for household apps that sit idle |
 | firebase | syncing to the sheet needs cloud functions, which need a paid plan |
+
+## where each part is served
+
+decided (5 november 2026): the api stays on its `workers.dev` address (`<app>.pomuku.workers.dev`), and the web builds stay on the shared host, deployed over ftps on a merge into master. the web app calls the api across origins, so the backend answers cors for the origins it's told to allow (`ALLOWED_ORIGINS`) and sign-in uses bearer tokens, not cookies.
+
+- **why not the apps' own domain for the api:** a worker can only answer on a domain whose dns is on cloudflare (keeping the dns elsewhere needs cloudflare's business plan). moving leandroestrella.com's dns means copying every record, the email ones (mx, spf, dkim, dmarc) above all, for a nicer address and nothing else.
+- **why not the web builds on cloudflare:** serving each web build from its app's own worker (static assets, free) would give one deploy, one origin and no cors, and a self-hoster a working app on `workers.dev` with no other host. but the apps' addresses would need the same dns move, and the files that live next to the web builds on the shared host (georgie's covers, cibetti's and flax's files) would need a hostname of their own. two deploys per app and a cors setting were judged a smaller cost than that move.
+- **what it means for a self-hoster:** two places, a free cloudflare account for the api, and any static host (ftp or otherwise) for the web build, pointed at the api's address when it's built; the api's `ALLOWED_ORIGINS` names where the web build is served.
+- **if it's revisited:** the api doesn't change either way, so an app can move its web build into its worker on its own, once its domain's dns is on cloudflare.
 
 ## sign-in and access
 
@@ -148,5 +156,3 @@ why not one repo for everything: a stranger who wants their own cibetti should b
 ## still open
 
 - whether mcp clients will need oauth, or access tokens are enough
-- whether the api moves to the apps' own domain (the dns goes to cloudflare) or stays on `workers.dev`
-- whether the web builds move to cloudflare too, or stay on the shared host
