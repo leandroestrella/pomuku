@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/create-pomuku",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "starts a new app on pomuku: its backend, web app and sheet script, with a dev and a production instance, working from the first commit",
   "license": "MIT",
   "author": "leandro estrella",
@@ -32,6 +32,6 @@
     "create-pomuku": "index.js"
   },
   "dependencies": {
-    "@lndrstrll/pomuku-server": "^0.1.2"
+    "@lndrstrll/pomuku-server": "^0.2.0"
   }
 }
