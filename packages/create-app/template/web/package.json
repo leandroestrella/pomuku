@@ -17,6 +17,7 @@
     "@lndrstrll/pomuku-i18n": "^{{version}}",
     "@lndrstrll/pomuku-server": "^{{version}}",
     "@lndrstrll/pomuku-ui": "^{{version}}",
+    "i18next": "^26.3.6",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-i18next": "^17.0.9"
