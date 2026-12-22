@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/pomuku-auth",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "pomuku's sign-in for the web apps: google sign-in traded for a session with the backend, remembered on the device, with the sign-in control and the wall for private pages",
   "license": "MIT",
   "author": "leandro estrella",
@@ -32,8 +32,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@lndrstrll/pomuku-data": "^0.2.0",
-    "@lndrstrll/pomuku-ui": "^0.2.0"
+    "@lndrstrll/pomuku-data": "^0.2.1",
+    "@lndrstrll/pomuku-ui": "^0.2.1"
   },
   "peerDependencies": {
     "react": "^19",
