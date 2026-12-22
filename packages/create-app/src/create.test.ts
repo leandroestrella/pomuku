@@ -23,8 +23,10 @@ let app: string
 
 /** Runs an npm script in a part of the app, as its maintainer would; says what it printed if it fails. */
 async function npm(part: string, script: string) {
-  // the app's own vitest mustn't think it's running inside this one
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST') && key !== 'NODE_ENV'))
+  // the app's own vitest mustn't think it's running inside this one, and what it
+  // prints is matched as plain text: in a terminal vitest asks for colours (FORCE_COLOR)
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST') && !['NODE_ENV', 'FORCE_COLOR'].includes(key)))
+  env.NO_COLOR = '1'
   try {
     return (await run('npm', ['run', script], { cwd: join(app, part), env, maxBuffer: 64 * 1024 * 1024 })).stdout
   } catch (error) {
