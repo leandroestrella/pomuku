@@ -6,7 +6,7 @@ la fuente común de la que crece una familia de pequeñas web apps: un mismo kit
 
 **pomuku** es un organismo imaginario: una fruta llena de semillas. una fruta, muchas plantas posibles. *pom-* viene del latín *pomum* y del italiano *pomo* (fruta), y de la granada, una sola fruta que guarda cientos de semillas. *-uku* no significa nada; está ahí para que la palabra suene pequeña, blanda y un poco rara, más criatura que empresa. algo entre una planta, un organismo de laboratorio y una máquina de hacer crecer apps.
 
-> estado: en diseño. todavía no hay nada que instalar. [arquitectura](docs/architecture.md) (en inglés) cuenta qué se está construyendo y por qué.
+> estado: en uso. los paquetes están en npm como `@lndrstrll/pomuku-*`, y georgie y linkulino funcionan sobre ellos; siguen cibetti y flax. [arquitectura](docs/architecture.md) (en inglés) cuenta qué se construyó y por qué.
 
 ## la idea
 
@@ -48,6 +48,14 @@ la cáscara importa. estas apps nacieron con una hoja de google como única base
 - 🤖 una api rest y un endpoint mcp por app, para que un asistente o cualquier otra herramienta pueda leerla y actuar con su propio token de acceso
 - 🌍 english, italiano y español
 - 🏠 para instalar por cuenta propia: cada app es un repo público que podés clonar y correr en un hosting compartido común
+
+## empezar una app nueva
+
+```sh
+npm create @lndrstrll/pomuku mi-app
+```
+
+crea el repo de una app nueva con todo funcionando desde el primer commit: su backend con un esquema, migraciones y pruebas, una app web sobre los paquetes compartidos, el script de sincronización de la hoja, readmes en english, italiano y español, y la configuración de una instancia dev y otra de producción en archivos que git ignora. [packages/create-app](packages/create-app/README.md) dice qué contiene.
 
 ## en una frase
 

@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# environment files: the web app's settings go in web/.env.development.local
+# and web/.env.production.local; only the example is committed
+.env
+.env.*
+!.env.example
+
+# clasp: each sheet's own Apps Script project id (dev in .clasp.json, production
+# in .clasp.prod.json); a clone makes its own from .clasp.example.json
+apps-script/.clasp.json
+apps-script/.clasp.*.json
+!apps-script/.clasp.example.json
+.clasprc.json
+
+# wrangler's local state
+.wrangler/
+
+# test coverage, caches, logs
+coverage/
+.vite/
+*.tsbuildinfo
+*.log
+
+.DS_Store

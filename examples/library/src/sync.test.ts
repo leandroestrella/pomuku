@@ -4,6 +4,7 @@
  * are tested in the server package; here it's the whole trip, both ways.
  */
 import { counting, createSync, d1, migrate, readTab, VALIDATION_TAB, type Cell } from '@lndrstrll/pomuku-server'
+import { defineSchema, table, text } from '@lndrstrll/pomuku-server/schema'
 import { databaseUse, memorySheets, testD1, testGoogle } from '@lndrstrll/pomuku-server/testing'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { schema } from './schema.js'
@@ -459,5 +460,121 @@ describe('rows read and written by a sync', () => {
     clock = new Date(clock.getTime() + 6 * 60_000)
     await measure('visit, sheet changed: pull of a 201-row tab, one row applied', (db) => sync.visit(db, sheet), { read: 409, written: 4 })
     console.table(report)
+  })
+})
+
+describe('an id minted in the sheet and in the app at once', () => {
+  beforeAll(() => start())
+
+  it('gives a new row another id when a save in the app takes the one it was minted during the pull', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.push(['Lady Susan', '', 'Jane Austen', '', 1871]))
+    const write = sheet.write
+    // the app's save lands after the pull has minted the id, before its rows go in
+    sheet.write = async (ranges) => {
+      if (!JSON.stringify(ranges).includes('"AUS-LAD-1871"')) return write(ranges)
+      sheet.write = write
+      await env.DB.prepare("INSERT INTO books (id, title, author, year, updated_at) VALUES ('AUS-LAD-1871', 'Lady Susan', 'Jane Austen', 1871, ?)")
+        .bind(clock.toISOString())
+        .run()
+      return write(ranges)
+    }
+    await syncNow()
+    expect(sheet.write).toBe(write)
+    // the app's row reaches the sheet too: one row each, under its own id
+    expect(catalog().filter((row) => row[0] === 'Lady Susan').map((row) => row[1]).sort()).toEqual(['AUS-LAD-1871', 'AUS-LAD-1871-2'])
+    expect(await book('AUS-LAD-1871-2')).toMatchObject({ title: 'Lady Susan', rev: 1 })
+    expect((await history())[0]).toMatchObject({ actor: 'sheet', action: 'create', entityId: 'AUS-LAD-1871-2' })
+  })
+})
+
+describe('a sheet that already has a tab called Validation', () => {
+  const own = [['Checked by', 'On'], ['Ada', '2026-10-01']]
+
+  beforeAll(async () => {
+    await start({ Catalog: [CATALOG], Users: [USERS], Validation: own.map((row) => [...row]) })
+    app = library({ verifyGoogleToken: google.verify, now: () => clock, sheets: () => sheet, schema: { ...schema, validationTab: 'Sync problems' } })
+  })
+
+  it('lists the problems on the tab the app names, and leaves that one alone', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.push(['', '', 'Nobody', '', 1900]))
+    const [round] = await syncNow()
+    expect(round.validationTab).toBe('Sync problems')
+    expect(sheet.tabs['Sync problems']).toEqual([
+      ['Tab', 'Row', 'ID', 'Column', 'Value', 'Problem'],
+      ['Catalog', 2, '', 'Title', '', 'is required; the row was not added'],
+    ])
+    expect(sheet.tabs.Validation).toEqual(own)
+  })
+
+  it('refuses a validation tab that is one the sync reads', () => {
+    expect(() => defineSchema({ tables: { books: table({ tab: 'Catalog', columns: { title: text('Title') } }) }, validationTab: 'Catalog' })).toThrow(
+      'the validation tab "Catalog" is a tab the sync reads',
+    )
+  })
+})
+
+describe('a tab larger than a part', () => {
+  const PART = 3
+  const book = (i: number): Cell[] => [`Book ${i}`, `B-${i}`, 'Some Author', '', 1990 + i, 'English', 'Ada', false]
+  /** The sync, one run at a time: each answer says which tab it looked at. */
+  const once = async () => (await call('POST', '/sync', { secret: SECRET })).json
+
+  beforeAll(async () => {
+    await start({ Catalog: [CATALOG, ...Array.from({ length: 8 }, (_, i) => book(i))], Users: [USERS] })
+    app = library({ verifyGoogleToken: google.verify, now: () => clock, sheets: () => sheet, syncPullRows: PART })
+    await syncNow()
+    expect((await call('GET', '/books')).json.rows).toHaveLength(8)
+  })
+
+  it('compares it a part per run, applying what changed in each, and removes nothing until the last part', async () => {
+    sheet.edit((tabs) => {
+      tabs.Catalog![1]![4] = 2001
+      tabs.Catalog![8]![4] = 2008
+    })
+    const runs = await syncNow()
+    // the users tab, then the catalog's three parts of 3, 3 and 2 rows
+    expect(runs.filter((run) => run.pulled.table === 'books').map((run) => run.pulled.applied)).toEqual([1, 0, 1])
+    expect((await call('GET', '/books/B-0')).json.row.year).toBe(2001)
+    expect((await call('GET', '/books/B-7')).json.row.year).toBe(2008)
+  })
+
+  it('archives a row deleted in the sheet once the last part has been compared, and only that row', async () => {
+    sheet.edit((tabs) => void tabs.Catalog!.splice(5, 1))
+    await syncNow()
+    const shelved = (await call('GET', '/books')).json.rows.filter((row: any) => !row.archived).map((row: any) => row.id)
+    expect(shelved.sort()).toEqual(['B-0', 'B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-7'])
+    expect((await call('GET', '/books/B-4')).json.row.archived).toBe(true)
+  })
+
+  it('loses nothing to rows moving between two parts of a pull, and takes their edits by the end of the round', async () => {
+    sheet.edit((tabs) => void (tabs.Catalog!.at(-1)![4] = 1700))
+    let run = await once()
+    while (run.pulled.table !== 'books') run = await once()
+    // after the first part, a row above is deleted, so every row below moves up one, and the last row is edited again
+    sheet.edit((tabs) => {
+      tabs.Catalog!.splice(1, 1)
+      tabs.Catalog!.at(-1)![4] = 1800
+    })
+    await syncNow()
+    expect((await call('GET', '/books/B-7')).json.row.year).toBe(1800)
+    const shelved = (await call('GET', '/books')).json.rows.filter((row: any) => !row.archived).map((row: any) => row.id)
+    expect(shelved.sort()).toEqual(['B-1', 'B-2', 'B-3', 'B-5', 'B-6', 'B-7'])
+    expect(sheet.tabs[VALIDATION_TAB] ?? []).toEqual([])
+  })
+
+  it('lists problems from every part, a repeated id from an earlier part among them, and gives new rows in a later part an id', async () => {
+    sheet.edit((tabs) => {
+      tabs.Catalog![1]![4] = 'soon'
+      tabs.Catalog!.push(['Book again', 'B-1', 'Some Author', '', 1991], ['A new one', '', 'Ann Other', '', 2026])
+    })
+    await syncNow()
+    const listed = sheet.tabs[VALIDATION_TAB]!.slice(1).map((row) => [row[1], row[2], row[5]])
+    expect(listed).toEqual([
+      [2, 'B-1', 'must be a whole number'],
+      [8, 'B-1', 'this id is on an earlier row too; this row is ignored'],
+    ])
+    const added = catalog().at(-1)![1] as string
+    expect(added).toBe('OTH-NEW-2026')
+    expect((await call('GET', `/books/${added}`)).json.row.title).toBe('A new one')
   })
 })

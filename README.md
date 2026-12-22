@@ -6,7 +6,7 @@ the common source a family of small web apps grows from: one shared interface ki
 
 **pomuku** is an imagined organism: a fruit full of seeds. one fruit, many possible plants. *pom-* comes from the latin *pomum* and the italian *pomo* (fruit), and from the pomegranate, a single fruit holding hundreds of seeds. *-uku* means nothing at all; it's there to make the word sound small, soft and a little strange, more like a creature than a company. somewhere between a plant, a lab organism and a machine for growing apps.
 
-> status: planning. there's nothing to install yet. [architecture](docs/architecture.md) records what's being built and why.
+> status: in use. the packages are on npm as `@lndrstrll/pomuku-*`, and georgie and linkulino run on them; cibetti and flax are next. [architecture](docs/architecture.md) records what's built and why.
 
 ## the idea
 
@@ -48,6 +48,14 @@ the skin matters. these apps began with a google sheet as their only database, s
 - 🤖 a rest api and an mcp endpoint per app, so an assistant or any other tool can read and act on it with its own access token
 - 🌍 english, italiano and español
 - 🏠 self-hostable: every app is a public repo you can clone and run on ordinary shared hosting
+
+## starting a new app
+
+```sh
+npm create @lndrstrll/pomuku my-app
+```
+
+makes a new app's repo with everything working from the first commit: its backend with a schema, migrations and tests, a web app on the shared packages, the sheet's sync script, readmes in english, italiano and español, and the settings of a dev and a production instance in files git ignores. [packages/create-app](packages/create-app/README.md) says what's in it.
 
 ## in one sentence
 

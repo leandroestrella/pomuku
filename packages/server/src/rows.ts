@@ -8,12 +8,12 @@
  */
 import type { Database, SqlValue, Statement } from './db/types.js'
 import { actionOf, diffFields, type HistoryEntry } from './history.js'
-import { randomId, uniqueId, validateRow, type FieldError, type InputOf, type RowOf, type Table } from './schema.js'
+import { randomId, uniqueId, validateRow, validateValue, type ColumnKind, type FieldError, type InputOf, type RowOf, type Table } from './schema.js'
 import { dbName, encode, fromDb, reader } from './sql.js'
 
 /** An error with the http status it should be answered with. */
 export class ApiError extends Error {
-  status: 400 | 401 | 403 | 404 | 409 | 422 | 502 | 503
+  status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 502 | 503
   details?: unknown
   constructor(status: ApiError['status'], message: string, details?: unknown) {
     super(message)
@@ -34,6 +34,24 @@ export interface Change {
   op: 'upsert' | 'delete'
 }
 
+/** The kinds of column a page of rows can be narrowed by: one value each, compared as it is. */
+export const FILTERABLE: readonly ColumnKind[] = ['text', 'integer', 'number', 'boolean', 'date']
+
+export interface PageOptions {
+  /** How many rows, at most. */
+  limit: number
+  /** The id of the last row of the page before; the page starts after it. */
+  after?: string
+  /** Only the rows whose fields equal these values; null matches an empty field. */
+  where?: Record<string, unknown>
+}
+
+export interface Page<Row> {
+  rows: Row[]
+  /** What to send as `after` for the next page; null on the last one. */
+  next: string | null
+}
+
 export interface StoreContext {
   db: Database
   writer: Writer | null
@@ -46,6 +64,9 @@ function invalid(errors: FieldError[]): ApiError {
   const summary = errors.map((e) => (e.field ? `${e.field} ${e.message}` : e.message)).join('; ')
   return new ApiError(422, summary, errors)
 }
+
+/** Whether a write failed because the row's id is already in the table (d1 and node's sqlite word it alike). */
+const idTaken = (error: unknown) => /UNIQUE constraint failed: \w+\.id\b/.test(String((error as Error)?.message ?? error))
 
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ')
 
@@ -101,6 +122,52 @@ export function store<T extends Table>(context: StoreContext, table: T) {
   }
 
   /**
+   * A page of rows, in id order. Each page is found from the id it starts
+   * after, so reading the tenth page costs no more than the first, and rows
+   * added or removed in between don't shift the pages still to come.
+   */
+  async function page(options: PageOptions): Promise<Page<Row>> {
+    const conditions: string[] = []
+    const params: SqlValue[] = []
+    if (options.after !== undefined) {
+      conditions.push('id > ?')
+      params.push(options.after)
+    }
+    const errors: FieldError[] = []
+    for (const [key, raw] of Object.entries(options.where ?? {})) {
+      const column = table.columns[key]
+      if (key === 'id') {
+        conditions.push('id = ?')
+        params.push(String(raw))
+        continue
+      }
+      if (!column) {
+        errors.push({ field: key, message: 'is not a field of this table' })
+        continue
+      }
+      if (!FILTERABLE.includes(column.kind)) {
+        errors.push({ field: key, message: 'is a list or json field, which rows cannot be narrowed by' })
+        continue
+      }
+      // checked as a save would be, less what a save requires: null finds the empty ones
+      const checked = raw === null ? { value: null } : validateValue({ ...column, required: false, check: undefined }, raw)
+      if ('message' in checked) errors.push({ field: key, message: checked.message })
+      else if (checked.value === null) conditions.push(`${dbName(key)} IS NULL`)
+      else {
+        conditions.push(`${dbName(key)} = ?`)
+        params.push(encode(column, checked.value))
+      }
+    }
+    if (errors.length) throw invalid(errors)
+    const filter = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    // one row more than asked tells whether there's a next page
+    const result = await db.query(`SELECT * FROM ${table.name} ${filter} ORDER BY id LIMIT ?`, [...params, options.limit + 1])
+    const read = reader(table)
+    const rows = result.rows.slice(0, options.limit).map(read)
+    return { rows, next: result.rows.length > options.limit ? rows[rows.length - 1]!.id : null }
+  }
+
+  /**
    * Adds a row. `id` is only for tables whose id is given, not minted (a
    * user's email). With `requestId`, a request that was already carried out
    * adds nothing and gets the row it made the first time.
@@ -116,22 +183,32 @@ export function store<T extends Table>(context: StoreContext, table: T) {
     }
     const values = checked.value as Input
     const taken = async (candidate: string) => (await db.query(`SELECT 1 FROM ${table.name} WHERE id = ?`, [candidate])).rows.length > 0
+    const mint = async () => uniqueId(table.id ? await table.id({ row: values, taken }) : randomId(), taken)
 
-    let id = options.id
-    if (id === undefined) id = await uniqueId(table.id ? await table.id({ row: values, taken }) : randomId(), taken)
-    else if (await taken(id)) throw new ApiError(409, `${id} already exists`)
-
-    const at = context.now().toISOString()
-    const after = { id, rev: 1, updatedAt: at, ...values } as Row
-    const columns = ['id', ...fields.map(dbName), 'rev', 'updated_at']
-    const params: SqlValue[] = [id, ...fields.map((key) => encode(table.columns[key]!, (values as Record<string, unknown>)[key])), 1, at]
-    const change: Change = { entity: table.name, id, op: 'upsert' }
-    await db.batch([
-      { sql: `INSERT INTO ${table.name} (${columns.join(', ')}) VALUES (${marks(columns.length)})`, params },
-      ...trail({ ...entryFor(id, null, after), at }, change, options.requestId ?? null),
-    ])
-    context.changes.push(change)
-    return after
+    if (options.id !== undefined && (await taken(options.id))) throw new ApiError(409, `${options.id} already exists`)
+    // two saves at the same moment can both find a minted id free; the one
+    // whose insert loses mints again, and gets the next free id
+    for (let attempt = 1; ; attempt++) {
+      const id = options.id ?? (await mint())
+      const at = context.now().toISOString()
+      const after = { id, rev: 1, updatedAt: at, ...values } as Row
+      const columns = ['id', ...fields.map(dbName), 'rev', 'updated_at']
+      const params: SqlValue[] = [id, ...fields.map((key) => encode(table.columns[key]!, (values as Record<string, unknown>)[key])), 1, at]
+      const change: Change = { entity: table.name, id, op: 'upsert' }
+      try {
+        await db.batch([
+          { sql: `INSERT INTO ${table.name} (${columns.join(', ')}) VALUES (${marks(columns.length)})`, params },
+          ...trail({ ...entryFor(id, null, after), at }, change, options.requestId ?? null),
+        ])
+      } catch (error) {
+        if (!idTaken(error)) throw error
+        if (options.id !== undefined) throw new ApiError(409, `${id} already exists`)
+        if (attempt >= 5) throw error
+        continue
+      }
+      context.changes.push(change)
+      return after
+    }
   }
 
   /**
@@ -179,7 +256,7 @@ export function store<T extends Table>(context: StoreContext, table: T) {
     context.changes.push(change)
   }
 
-  return { get, list, create, update, remove }
+  return { get, list, page, create, update, remove }
 }
 
 export type Store<T extends Table> = ReturnType<typeof store<T>>

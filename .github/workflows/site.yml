@@ -1,0 +1,49 @@
+name: Publish the site
+
+# site/ is the page at pomuku.leandroestrella.com: plain files, no build.
+# It goes up over ftps on a merge into master, the way the apps' web builds do.
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - site/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # Until the subdomain exists and its ftp settings are saved as the repo's
+      # secrets, there's nowhere to send the page: say so and stop, rather than fail.
+      - name: Check the ftp settings are present
+        id: settings
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          SITE_DIR: ${{ secrets.SITE_DIR }}
+        run: |
+          if [ -n "$FTP_SERVER" ] && [ -n "$SITE_DIR" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::FTP_SERVER or SITE_DIR is not set; the site was not published."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.settings.outputs.ready == 'true'
+
+      - name: FTP Deploy
+        if: steps.settings.outputs.ready == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.6
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          # as for the apps: the shared host's certificate may not name the ftp
+          # server, so the session is encrypted but the server's identity isn't checked
+          security: loose
+          local-dir: ./site/
+          # the subdomain's document root, relative to the ftp account's root
+          server-dir: ${{ secrets.SITE_DIR }}

@@ -30,11 +30,19 @@ export interface Issue {
 
 export interface PullInput {
   table: Table
-  /** The whole tab, its header row first. */
+  /** The tab's header row, then its rows from `firstRow` on: the whole tab, or a part of it. */
   values: Cell[][]
-  /** The database's rows, by id. */
+  /** The sheet's row number of the first row after the header; 2 for the whole tab. */
+  firstRow?: number
+  /**
+   * Every id on the tab, at the first row it's on, for a pull of part of a
+   * tab: it tells a row repeated from an earlier part, and a row gone from the
+   * tab. Without it, the rows in `values` are taken to be the whole tab.
+   */
+  onTab?: Map<string, number>
+  /** The database's rows, by id: those of the rows in `values`, and of any synced row that isn't on the tab. */
   rows: Map<string, Record<string, unknown>>
-  /** The snapshot: each row's fields as last synced, by id. */
+  /** The snapshot: each row's fields as last synced, by id, for the same rows. */
   base: Map<string, Record<string, unknown>>
   /** The most row changes to plan in one run. */
   limit: number
@@ -72,7 +80,7 @@ export function same(a: unknown, b: unknown): boolean {
 }
 const shown = (cell: Cell) => (cell === null || cell === undefined ? '' : String(cell))
 
-export function planPull({ table, values, rows, base, limit }: PullInput): PullPlan {
+export function planPull({ table, values, firstRow = 2, onTab, rows, base, limit }: PullInput): PullPlan {
   const plan: PullPlan = { idColumn: -1, updates: [], conflicts: [], inserts: [], gone: [], unsynced: [], issues: [], more: false }
   const [header, ...sheetRows] = values
   const headers = headerIndex(header)
@@ -100,13 +108,13 @@ export function planPull({ table, values, rows, base, limit }: PullInput): PullP
   const seen = new Set<string>()
 
   sheetRows.forEach((cells, index) => {
-    const rowNumber = index + 2
+    const rowNumber = index + firstRow
     const typed = shown(cells[plan.idColumn]).trim()
     const id = typed && table.cleanId ? table.cleanId(typed) : typed
     if (!id && columns.every(({ position }) => shown(cells[position]).trim() === '')) return
 
     if (id) {
-      if (seen.has(id)) return issue(rowNumber, id, table.idHeader, id, 'this id is on an earlier row too; this row is ignored')
+      if (seen.has(id) || (onTab && onTab.get(id) !== rowNumber)) return issue(rowNumber, id, table.idHeader, id, 'this id is on an earlier row too; this row is ignored')
       seen.add(id)
     }
     const mine = id ? rows.get(id) : undefined
@@ -158,9 +166,10 @@ export function planPull({ table, values, rows, base, limit }: PullInput): PullP
 
   const fields = Object.keys(table.columns)
   const archives = table.columns.archived?.kind === 'boolean'
+  const present = (id: string) => (onTab ? onTab.has(id) : seen.has(id))
   for (const [id, was] of base) {
     const mine = rows.get(id)
-    if (seen.has(id) || !mine) continue
+    if (present(id) || !mine) continue
     // changed in the app since the last sync: the app's copy wins and goes back to the sheet
     if (fields.some((key) => !same(mine[key], was[key]))) plan.unsynced.push(id)
     // already archived for having been deleted in the sheet: nothing more to do, at any later pull
@@ -169,7 +178,7 @@ export function planPull({ table, values, rows, base, limit }: PullInput): PullP
   }
   // in the database, but never synced and not on the tab: it still has to go there
   for (const id of rows.keys()) {
-    if (!seen.has(id) && !base.has(id)) plan.unsynced.push(id)
+    if (!present(id) && !base.has(id)) plan.unsynced.push(id)
   }
   return plan
 }

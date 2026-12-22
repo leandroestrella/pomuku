@@ -1,8 +1,6 @@
 # @lndrstrll/pomuku-server
 
-pomuku's backend core: the part every app's backend is built from. an app declares its schema and gets a [hono](https://hono.dev) app with sign-in, access tokens, a users allowlist, a history log, rest routes for every table, and a google sheet kept in sync both ways. it runs on cloudflare workers with a d1 database; the database sits behind a small adapter, so the same app runs on node with sqlite.
-
-the api description and the mcp endpoint build on this and aren't here yet.
+pomuku's backend core: the part every app's backend is built from. an app declares its schema and gets a [hono](https://hono.dev) app with sign-in, access tokens, a users allowlist, a history log, rest routes for every table, an openapi description of them, an mcp endpoint for ai assistants, and a google sheet kept in sync both ways. it runs on cloudflare workers with a d1 database; the database sits behind a small adapter, so the same app runs on node with sqlite.
 
 ## an app in two files
 
@@ -59,6 +57,8 @@ export const schema = defineSchema({
   userHeaders: { name: 'Owner' },
   // tabs that aren't tables (no id column: option lists, a grouped outline), kept whole
   tabs: { zones: 'Zones', lists: 'Lists' },
+  // where the sync lists what it couldn't take; `Validation` unless the sheet already uses that name
+  validationTab: 'Sync problems',
 })
 ```
 
@@ -66,16 +66,18 @@ a tab kept whole is only ever read from the sheet, in its turn of a pull, and an
 
 ## what the app answers
 
-everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok: false, error, details? }`, and uses real status codes: 400 a body that isn't json, 401 not signed in, 403 not allowed, 404 no such row, 409 an outdated save, 422 a row that doesn't validate.
+everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok: false, error, details? }`, and uses real status codes: 400 a body that isn't json, 401 not signed in, 403 not allowed, 404 no such row, 409 an outdated save, 422 a row that doesn't validate, 429 an access token over its limits.
 
 | route | who | what |
 | --- | --- | --- |
 | `GET /health` | anyone | the app's name and version; doesn't touch the database |
+| `GET /openapi.json` | anyone | the api as an openapi 3.1 document, made from the schema; it holds no data |
+| `POST /mcp` | a token | the tables as tools for an ai assistant (below) |
 | `POST /session` | anyone | `{ credential }`, a google id token → `{ token, expiresAt, user }` |
 | `GET /session` | signed in | who the token belongs to |
 | `PATCH /session` | a person | `{ language }`: the language their account opens in |
 | `DELETE /session` | a person | signs out |
-| `GET /<table>` | the table's `read` | every row |
+| `GET /<table>` | the table's `read` | every row; with `?limit=` (100 at most), a page, and `next` to send as `?after=` for the one that follows |
 | `GET /<table>/:id` | the table's `read` | one row |
 | `POST /<table>` | the table's `write` | adds a row; the id is minted. with an `x-request-id` header, the same request sent again adds nothing and gets the row it made |
 | `PATCH /<table>/:id` | the table's `write` | changes the fields sent; with `rev`, refused if the row was saved since |
@@ -96,6 +98,41 @@ the web app is served from another origin, so nothing uses cookies: every reques
 - **machines** use access tokens (`pmt_…`) that an admin makes, with a name and a `read` or `write` scope. the token is shown once; only its hash is kept. revoking one stops it at once. a token can read and write tables open to members, never what's kept for admins.
 - **admins** are users whose role is `admin`, plus the emails in `ADMIN_EMAILS`, who get in even with an empty users table. that's how the first person signs in.
 
+## for assistants and other tools
+
+**the openapi description.** `GET /api/v1/openapi.json` describes every route: each table's rows, what adding and changing one takes (types, required fields, the values a field allows, from the schema), who may call it. the app's own endpoints (`routes`) are named in it too, though the schema can't say what they take. a tool that reads openapi, or a person writing a client, starts there.
+
+**the mcp endpoint.** `/api/v1/mcp` speaks the model context protocol over streamable http, built on the official typescript sdk: an assistant (claude, or any mcp client) reads and changes the app's data with tools. it's authorised with an access token, sent as `authorization: bearer pmt_…`; there's no oauth sign-in yet. for claude code:
+
+```sh
+claude mcp add --transport http library https://<the worker's address>/api/v1/mcp --header "Authorization: Bearer pmt_…"
+```
+
+each table gets five tools, offered as far as the token may use them (a read token sees only the first two):
+
+| tool | what |
+| --- | --- |
+| `<table>_list` | rows in id order, a page at a time: `limit` (50, 100 at most), and `next` to pass as `after` for the following page. `where` keeps only the rows whose fields equal the values given (`{ "author": "Jane Austen" }`, `null` for an empty field); list and json fields can't be compared |
+| `<table>_get` | one row by its id |
+| `<table>_create` | adds a row with the fields given; the id is minted |
+| `<table>_update` | changes the fields given; with `rev`, refused if the row was saved since |
+| `<table>_delete` | asks first: without `confirm: true` nothing is removed and the answer shows the row that would be |
+
+plus `history_list`, the log newest first (`limit`, and `before` with the smallest `seq` seen), when the token may read it. the users table isn't offered: it names people by email and is kept for signed-in admins. nor are the app's own endpoints. each tool does what its rest route does, through the same code: a write is checked, logged in history under the token's name (`actor` is the name, `actorKind` is `token`) and pushed to the sheet. something refused (a row that doesn't validate, an outdated `rev`, a limit) comes back as the tool's error, with the status and what's wrong, for the assistant to put right.
+
+the endpoint holds nothing between requests: each one gets a server of its own, made for the token that sent it, which is what a worker wants. clients of the 2025 protocol and of the current one are both answered.
+
+**limits per token.** an assistant in a loop, or a script gone wrong, could spend the free plan's daily allowance for the whole app: 100,000 requests and 100,000 rows written. so each access token is held to
+
+- **60 requests a minute.** a token that never stops makes some 86,000 in a day, under the plan's 100,000. it's counted by each running copy of the worker, so it holds a runaway client back rather than drawing an exact line; and a refused request still counts as a request with cloudflare, so a client that ignores the 429 goes on costing them.
+- **5,000 rows written a day** (utc), as d1 counts them: a save writes 3 or 4, so some 1,300 saves, a twentieth of the plan. it's kept on the token's row in the database, so it holds across every copy of the worker. once it's reached, writes are refused until the next day and reads go on. keeping the count costs one row written per request that wrote.
+
+a request over a limit is answered 429 with `retry-after`. people signed in aren't limited. an app sets its own:
+
+```ts
+createApp({ name: 'library', schema, limits: { requestsPerMinute: 120, rowsWrittenPerDay: 20_000 } })  // Infinity for none
+```
+
 ## every write
 
 a write is one transaction of three statements: the row, a history entry (who, what, which row, a `field: before → after` diff in plain text) and an outbox entry for the sheet push. a save that changes nothing writes nothing. a save made from an outdated copy is refused with 409 and the current row.
@@ -115,12 +152,12 @@ each table mirrors a tab of the app's google sheet, column by column, found by h
 | a new row without an id | added, and its id written back to the sheet |
 | a new row with an id | added under that id; this is how a first import reads an existing sheet |
 | a row deleted | archived, if the table has a boolean `archived` column; otherwise removed, its fields kept in history |
-| a value that doesn't validate | skipped, and listed on the sheet's `Validation` tab until it's fixed |
+| a value that doesn't validate | skipped, and listed on the sheet's validation tab (`Validation`, or the schema's `validationTab`) until it's fixed; the sync clears that tab each time, so nothing else belongs on it |
 | a tab that lost more than half its rows | kept as it was, and reported; `POST /sync?missing=remove` says it was meant |
 | a tab or an id column missing | nothing is synced from that tab, and it's reported |
 | a tab kept whole changed | what the app keeps of it is replaced; if the tab goes missing, the last copy stays and it's reported |
 
-**a first import** is the same pull: with an empty database and an existing sheet, "sync now" adds every row, a hundred per request, until it's done.
+**a first import** is the same pull: with an empty database and an existing sheet, "sync now" adds every row, fifty per request, until it's done.
 
 **a scheduled trigger** isn't needed, but an app that wants one as a safety net can add it: `scheduled: (_event, env, ctx) => ctx.waitUntil(app.sync(env))`.
 
@@ -133,6 +170,8 @@ each table mirrors a tab of the app's google sheet, column by column, found by h
 5. `Sync → Sync now`. with an existing sheet this is the first import
 
 ## the database
+
+the columns an access token's daily count is kept in (`tokens.written_on`, `tokens.rows_written`) came with version 0.2: an app moving to it writes the migration that adds them (`npm run migrations`) and applies it before deploying, or every request with an access token fails.
 
 `migrate(database, schema)` creates what the schema needs and is safe to run again; tests and a node host use it. for d1, `pomuku-migrations --schema src/schema.ts` writes the next numbered `.sql` file into `migrations/` for `wrangler d1 migrations apply`.
 
@@ -160,6 +199,8 @@ d1 counts rows read and written, and caps both by the day. measured by the examp
 | a public read of one row | 1 | 0 |
 | a public read of a table | one per row | 0 |
 | any signed-in request | 2 more (the session and its user) | 0 |
+| a request with an access token | 1 more (the token) | 1 more, when it wrote (its count for the day) |
+| a page of a table | the rows on it, and one | 0 |
 | sign in | 4 | 3 |
 | add a row | 2 | 4 |
 | change a row | 4 | 3 |
@@ -202,7 +243,19 @@ the sync was measured on 3 october 2026 on the first real app, against google it
 | a pull of a small tab, or of a tab kept whole | 3–9 ms | 4–7 | 1 |
 | a first import, 100 rows added per request | 18–38 ms | up to 603 | 5 per row |
 
-a pull of the large tab takes twice the 10 ms the plan allows. cloudflare let every one of them finish (it tolerates occasional overruns, and ends workers that go over consistently), and a pull only runs when the sheet has changed; but an app whose sheet is edited often, or whose tabs are larger, should expect to need the paid plan or a pull that compares fewer rows per request. a first import is five requests of that size, once.
+a pull of the large tab took twice the 10 ms the plan allows. cloudflare let every one of them finish (it tolerates occasional overruns, and ends workers that go over consistently), but a pull now compares at most 50 rows of a tab per request (`syncPullRows` in the app's options): a larger tab is looked at a part per request, the next part in the next run of the sync, and the sheet's sync menu runs them one after the other. each part also reads the tab's id column whole, which is what tells a row repeated from an earlier part and a row deleted from the sheet; rows deleted are only looked for once the last part has been compared, and the database itself picks them out, so only those come back to the worker. a row that moves from one part to another while a pull is under way (a row above it deleted or added) is compared in the round that follows, which the sheet's change starts.
+
+the size of a part was measured on 4 november 2026, on the dev copies of the same two apps' sheets (the 380-row catalog, and an expenses tab of about 230 rows of 12 columns), nothing changed, three rounds each:
+
+| rows per part | cpu per part | the last part |
+| --- | --- | --- |
+| 100 | 9–12 ms | 7–10 ms, every key of the table read |
+| 50 | 5–9 ms, once 11 | 6–8 ms, only the rows gone read |
+| 25 | 5–8 ms | 10 ms, every key of the table read |
+
+a part's cost doesn't fall much below 5 ms however small it is, while the number of requests a round takes doubles each time it's halved, so 50 is the default. a large share of the time goes to the rows the worker receives (from the database and from google), not to comparing them: the same parts run in node, on a laptop, in 1.5–4 ms with the database included. the first request a new copy of the worker answers (just after a deploy, or after a quiet while) costs 7–15 ms more, whatever it does: 16–25 ms for a part, 16 ms for a three-row tab. that can't be made smaller by comparing fewer rows. a first import adds up to 50 rows per request, so the catalog's is eight requests, once.
+
+the mcp endpoint, measured the same day on the expenses: `tools/list` 6 ms (13 on a new copy of the worker), `<table>_list` with a page of 100 rows, its most, 8–9 ms, where the rest route reads the whole table of 167 rows in 3 ms. the tool's answer is the rows written out as text inside a json-rpc message, sent as a stream event.
 
 a whole-table read is the one that grows with the app's data: about 4 ms per 1000 rows of 8 columns, so a table several times that size, or much wider, needs measuring before it's read in one request. [examples/library/scripts/cpu.mjs](../../examples/library/scripts/cpu.mjs) repeats the measurement.
 

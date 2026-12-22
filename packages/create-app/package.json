@@ -1,0 +1,37 @@
+{
+  "name": "@lndrstrll/create-pomuku",
+  "version": "0.2.0",
+  "description": "starts a new app on pomuku: its backend, web app and sheet script, with a dev and a production instance, working from the first commit",
+  "license": "MIT",
+  "author": "leandro estrella",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leandroestrella/pomuku.git",
+    "directory": "packages/create-app"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "files": [
+    "index.js",
+    "create.js",
+    "create.d.ts",
+    "template"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./create.d.ts",
+      "default": "./create.js"
+    }
+  },
+  "bin": {
+    "create-pomuku": "index.js"
+  },
+  "dependencies": {
+    "@lndrstrll/pomuku-server": "^0.2.0"
+  }
+}
