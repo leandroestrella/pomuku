@@ -1,6 +1,8 @@
+<img src="assets/pomuku.gif" alt="mascota de pomuku" width=15%>
+
 🇬🇧 [English](README.md) · 🇮🇹 [Italiano](README.it.md) · 🇪🇸 Español
 
-# <img src="site/public/pomuku.webp" alt="" width="48" align="center"> pomuku
+# pomuku
 
 la fuente común de la que crece una familia de pequeñas web apps: un mismo kit de interfaz, inicio de sesión, capa de datos y backend compartidos, para que cada app solo tenga que ser ella misma.
 
