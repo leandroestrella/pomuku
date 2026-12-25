@@ -6,6 +6,11 @@
     <title>🫛 pomuku</title>
     <meta name="description" content="the common source a family of small web apps grows from" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://pomuku.leandroestrella.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://pomuku.leandroestrella.com/" />
+    <meta property="og:title" content="🫛 pomuku" />
+    <meta property="og:description" content="the common source a family of small web apps grows from" />
     <style>
       :root {
         color-scheme: light dark;
@@ -139,12 +144,13 @@
     <script>
       // pomuku's own repo, linked once it's public; null hides the link
       const repo = null
-      // each seed's repo is linked once it's public; flax and cibetti stay private until their move onto pomuku
+      // each seed's repo is linked once it's public; flax and cibetti stay private until their move onto pomuku.
+      // `soon` marks a seed that hasn't moved onto pomuku yet
       const seeds = [
         { emoji: '💰', name: 'linkulino', app: 'https://linkulino.leandroestrella.com', repo: 'https://github.com/leandroestrella/linkulino' },
         { emoji: '📚', name: 'georgie', app: 'https://georgie.leandroestrella.com', repo: 'https://github.com/leandroestrella/georgie' },
-        { emoji: '🧵', name: 'flax', app: 'https://flax.leandroestrella.com', repo: null },
-        { emoji: '🦉', name: 'cibetti', app: 'https://cibetti.leandroestrella.com', repo: null },
+        { emoji: '🧵', name: 'flax', app: 'https://flax.leandroestrella.com', repo: null, soon: true },
+        { emoji: '🦉', name: 'cibetti', app: 'https://cibetti.leandroestrella.com', repo: null, soon: true },
       ]
 
       const words = {
@@ -158,6 +164,7 @@
           seeds: { linkulino: 'shared expenses and trips', georgie: 'the home library', flax: 'job applications', cibetti: 'the kitchen: pantry, recipes, shopping' },
           open: 'open the app',
           code: 'code',
+          soon: 'soon on pomuku',
           footer: 'every app is self-hostable.',
           repo: "pomuku's code",
         },
@@ -171,6 +178,7 @@
           seeds: { linkulino: 'spese condivise e viaggi', georgie: 'la biblioteca di casa', flax: 'candidature di lavoro', cibetti: 'la cucina: dispensa, ricette, spesa' },
           open: "apri l'app",
           code: 'codice',
+          soon: 'presto su pomuku',
           footer: 'ogni app si può ospitare da sé.',
           repo: 'il codice di pomuku',
         },
@@ -184,6 +192,7 @@
           seeds: { linkulino: 'gastos compartidos y viajes', georgie: 'la biblioteca de casa', flax: 'postulaciones laborales', cibetti: 'la cocina: despensa, recetas, compras' },
           open: 'abrir la app',
           code: 'código',
+          soon: 'pronto en pomuku',
           footer: 'cada app se puede alojar por cuenta propia.',
           repo: 'el código de pomuku',
         },
@@ -218,6 +227,7 @@
             links.className = 'links'
             links.append(link(seed.app, t.open))
             if (seed.repo) links.append(' · ', link(seed.repo, t.code))
+            if (seed.soon) links.append(` · ${t.soon}`)
             body.append(link(seed.app, seed.name, 'name'), what, links)
             item.append(emoji, body)
             return item
