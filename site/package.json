@@ -12,7 +12,6 @@
   "dependencies": {
     "@lndrstrll/pomuku-i18n": "*",
     "@lndrstrll/pomuku-ui": "*",
-    "mermaid": "^13.0.0",
     "react": "^19",
     "react-dom": "^19",
     "react-i18next": "^17.0.9"

@@ -1,60 +1,76 @@
-import { useEffect, useState } from 'react'
+import { Badge, Button, Card, CardDescription, CardTitle } from '@lndrstrll/pomuku-ui'
 import { useTranslation } from 'react-i18next'
-// the readmes are where the graph is written; the page shows the same one, in the visitor's language
-import en from '../../README.md?raw'
-import es from '../../README.es.md?raw'
-import it from '../../README.it.md?raw'
-
-const NARROW = '(max-width: 639px)'
-const readmes: Record<string, string> = { en, it, es }
-
-/** The graph in a readme, without its first line's dark theme: the page is light. */
-export function graphIn(readme: string): string {
-  const source = /```mermaid\n([\s\S]*?)```/.exec(readme)?.[1] ?? ''
-  return source.replace(/%%\{[\s\S]*?\}%%/g, '').trim()
-}
-
-/** Whether the screen is a phone's width, kept up to date as it turns. */
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches)
-  useEffect(() => {
-    const query = window.matchMedia(NARROW)
-    const update = () => setNarrow(query.matches)
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
-  return narrow
-}
+import { seeds } from './seeds'
 
 /**
- * The family drawn as a graph, as on the apps' about pages. mermaid is heavy,
- * so it's fetched on its own, after the page. Nothing shows until it's drawn,
- * nor if it can't be: the cards below say the same.
+ * The family as a graph: pomuku, and a branch to each app's card. On a wide
+ * screen the apps stand side by side below it; on a narrower one they go one
+ * under the other, with the line running down their left (see index.css).
  */
 export function Graph() {
-  const { i18n } = useTranslation()
-  const graph = graphIn(readmes[i18n.resolvedLanguage ?? 'en'] ?? en)
-  const narrow = useNarrow()
-  const [svg, setSvg] = useState('')
+  const { t } = useTranslation()
+  return (
+    <div className="my-8">
+      <div className="bg-muted relative z-10 flex size-42 flex-col items-center justify-center rounded-full border border-(--branch) leading-none font-semibold lg:mx-auto">
+        <Animated src="/pomuku-animated.webp" still="/pomuku.webp" className="mb-1 size-28" />
+        pomuku
+      </div>
+      <ul className="branches">
+        {seeds.map((seed) => (
+          <li key={seed.name}>
+            <Seed {...seed} />
+          </li>
+        ))}
+        <li className="next">
+          <div className="text-muted-foreground flex min-h-18 flex-1 items-center justify-center rounded-xl border border-dashed border-(--branch) p-4 text-sm">
+            {t('seeds.next')}
+          </div>
+        </li>
+      </ul>
+    </div>
+  )
+}
 
-  // side by side, the apps would shrink on a phone until nobody could read them: there they go one under the other
-  const source = narrow ? graph.replace(/^flowchart TD/, 'flowchart LR') : graph
+/** One app: its character, what it is, and the way in. */
+function Seed({ name, repo, soon }: (typeof seeds)[number]) {
+  const { t } = useTranslation()
+  return (
+    <Card className="min-w-0 flex-1 gap-3 px-4 lg:text-center">
+      <div className="flex items-center gap-3 lg:flex-col">
+        <Animated src={`/seeds/${name}.webp`} still={`/seeds/still/${name}.webp`} className="size-20 lg:size-28" />
+        <div className="grid min-w-0 gap-1">
+          <CardTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 lg:flex-col">
+            {name}
+            {soon && <Badge variant="secondary">{t('seeds.soon')}</Badge>}
+          </CardTitle>
+          <CardDescription>{t(`seeds.what.${name}`)}</CardDescription>
+        </div>
+      </div>
+      <div className="mt-auto flex flex-wrap gap-2 lg:justify-center">
+        {/* the name in the label, since four links reading "open the app" say little on their own */}
+        <Button asChild size="sm">
+          <a href={`https://${name}.leandroestrella.com`} target="_blank" rel="noreferrer" aria-label={`${t('seeds.open')}: ${name}`}>
+            {t('seeds.open')}
+          </a>
+        </Button>
+        {repo && (
+          <Button asChild size="sm" variant="outline">
+            <a href={repo} target="_blank" rel="noreferrer" aria-label={`${t('seeds.code')}: ${name}`}>
+              {t('seeds.code')}
+            </a>
+          </Button>
+        )}
+      </div>
+    </Card>
+  )
+}
 
-  useEffect(() => {
-    let cancelled = false
-    import('mermaid')
-      .then(async ({ default: mermaid }) => {
-        mermaid.initialize({ startOnLoad: false, theme: 'neutral', securityLevel: 'strict' })
-        const drawn = await mermaid.render(`graph-${Math.random().toString(36).slice(2)}`, source)
-        if (!cancelled) setSvg(drawn.svg)
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [source])
-
-  if (!svg) return null
-  // mermaid's own drawing of this repo's readme: nothing a visitor typed reaches it
-  return <div className="my-6 flex justify-center overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />
+/** A character, moving; still for a visitor who asks for less motion. */
+function Animated({ src, still, className }: { src: string; still: string; className: string }) {
+  return (
+    <picture className="shrink-0">
+      <source srcSet={still} media="(prefers-reduced-motion: reduce)" />
+      <img src={src} alt="" draggable={false} className={`object-contain select-none ${className}`} />
+    </picture>
+  )
 }

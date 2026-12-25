@@ -1,8 +1,8 @@
-import { AppShell, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, FooterMascot, LanguageSwitcher, Mascot, NavGlyph } from '@lndrstrll/pomuku-ui'
-import { useEffect, type ReactNode } from 'react'
+import { AppShell, FooterMascot, LanguageSwitcher, Mascot, NavGlyph } from '@lndrstrll/pomuku-ui'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Graph } from './Graph'
-import { repo, seeds } from './seeds'
+import { repo } from './seeds'
 
 /** The page: laid out on the shell its apps use, so that the family looks like one. */
 export function App() {
@@ -16,7 +16,7 @@ export function App() {
     <AppShell
       brand={
         <a href="/" className="min-w-0">
-          <p className="truncate text-lg leading-none font-semibold tracking-tight sm:text-xl">pomuku</p>
+          <h1 className="truncate text-lg leading-none font-semibold tracking-tight sm:text-xl">pomuku</h1>
           <p className="text-muted-foreground hidden text-xs sm:block">{t('tagline')}</p>
         </a>
       }
@@ -64,77 +64,15 @@ export function App() {
         ),
       }}
     >
-      <div className="w-full">
-        <Animated src="/pomuku.gif" still="/pomuku.webp" className="size-32" />
-        <h1 className="mt-6 mb-3 text-3xl font-semibold tracking-tight">pomuku</h1>
-        <p className="my-4 leading-relaxed">{t('lead')}</p>
-        <p className="my-4 leading-relaxed">{t('name')}</p>
+      <p className="mb-4 leading-relaxed">{t('lead')}</p>
+      <p className="my-4 leading-relaxed">{t('name')}</p>
 
-        <Heading>{t('idea.title')}</Heading>
-        <Graph />
-        <p className="my-4 leading-relaxed">{t('idea.genes')}</p>
-        <p className="my-4 leading-relaxed">{t('idea.skin')}</p>
-
-        <Heading>{t('seeds.title')}</Heading>
-        <ul className="my-4 grid gap-3 sm:grid-cols-2">
-          {seeds.map((seed) => (
-            <li key={seed.name}>
-              <Seed {...seed} />
-            </li>
-          ))}
-        </ul>
-        <p className="text-muted-foreground my-4 text-sm">{t('seeds.selfHost')}</p>
-      </div>
+      <h2 className="mt-10 mb-3 border-b pb-1.5 text-xl font-semibold tracking-tight">{t('idea.title')}</h2>
+      <p className="my-4 leading-relaxed">{t('idea.genes')}</p>
+      <p className="my-4 leading-relaxed">{t('idea.skin')}</p>
+      <Graph />
+      <p className="text-muted-foreground my-4 text-sm">{t('seeds.selfHost')}</p>
     </AppShell>
-  )
-}
-
-/** A section's title, as on the apps' about pages. */
-function Heading({ children }: { children: ReactNode }) {
-  return <h2 className="mt-10 mb-3 border-b pb-1.5 text-xl font-semibold tracking-tight">{children}</h2>
-}
-
-/** One app: its mascot, what it is, and the way in. */
-function Seed({ name, repo, soon }: (typeof seeds)[number]) {
-  const { t } = useTranslation()
-  return (
-    <Card className="h-full">
-      <CardHeader className="flex items-center gap-3">
-        <Animated src={`/seeds/${name}.webp`} still={`/seeds/still/${name}.webp`} className="size-24 shrink-0" />
-        <div className="grid min-w-0 gap-1">
-          <CardTitle className="flex flex-wrap items-center gap-2">
-            {name}
-            {soon && <Badge variant="secondary">{t('seeds.soon')}</Badge>}
-          </CardTitle>
-          <CardDescription>{t(`seeds.what.${name}`)}</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent className="mt-auto flex flex-wrap gap-2">
-        {/* the name in the label, since four links reading "open the app" say little on their own */}
-        <Button asChild size="sm">
-          <a href={`https://${name}.leandroestrella.com`} target="_blank" rel="noreferrer" aria-label={`${t('seeds.open')}: ${name}`}>
-            {t('seeds.open')}
-          </a>
-        </Button>
-        {repo && (
-          <Button asChild size="sm" variant="outline">
-            <a href={repo} target="_blank" rel="noreferrer" aria-label={`${t('seeds.code')}: ${name}`}>
-              {t('seeds.code')}
-            </a>
-          </Button>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-/** A character, moving; still for a visitor who asks for less motion. */
-function Animated({ src, still, className }: { src: string; still: string; className: string }) {
-  return (
-    <picture>
-      <source srcSet={still} media="(prefers-reduced-motion: reduce)" />
-      <img src={src} alt="" draggable={false} className={`object-contain select-none ${className}`} />
-    </picture>
   )
 }
 
