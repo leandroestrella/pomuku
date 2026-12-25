@@ -30,6 +30,8 @@ describe('the page', () => {
       const link = screen.getByRole('link', { name: `${strings[language].seeds.open}: ${seed.name}` })
       expect(link.getAttribute('href')).toBe(`https://${seed.name}.leandroestrella.com`)
       expect(link.getAttribute('target')).toBe('_blank')
+      const code = screen.getByRole('link', { name: `${strings[language].seeds.code}: ${seed.name}` })
+      expect(code.getAttribute('href')).toBe(seed.repo)
     }
     expect(screen.getByText(strings[language].seeds.next)).toBeTruthy()
     expect(screen.getByRole('link', { name: strings[language].nav.repo }).getAttribute('href')).toBe(repo)
