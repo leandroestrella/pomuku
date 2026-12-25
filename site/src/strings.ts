@@ -13,7 +13,6 @@ export const strings = {
     seeds: {
       open: 'open the app',
       code: 'code',
-      soon: 'soon on pomuku',
       next: 'the next one',
       selfHost: 'every app is self-hostable.',
       what: { linkulino: 'shared expenses and trips', georgie: 'the home library', flax: 'job applications', cibetti: 'the kitchen: pantry, recipes, shopping' },
@@ -31,7 +30,6 @@ export const strings = {
     seeds: {
       open: "apri l'app",
       code: 'codice',
-      soon: 'presto su pomuku',
       next: 'la prossima',
       selfHost: 'ogni app si può ospitare da sé.',
       what: { linkulino: 'spese condivise e viaggi', georgie: 'la biblioteca di casa', flax: 'candidature di lavoro', cibetti: 'la cucina: dispensa, ricette, spesa' },
@@ -49,7 +47,6 @@ export const strings = {
     seeds: {
       open: 'abrir la app',
       code: 'código',
-      soon: 'pronto en pomuku',
       next: 'la próxima',
       selfHost: 'cada app se puede alojar por cuenta propia.',
       what: { linkulino: 'gastos compartidos y viajes', georgie: 'la biblioteca de casa', flax: 'postulaciones laborales', cibetti: 'la cocina: despensa, recetas, compras' },

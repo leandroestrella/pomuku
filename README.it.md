@@ -8,7 +8,7 @@ la sorgente comune da cui cresce una famiglia di piccole web app: un unico kit d
 
 **pomuku** è un organismo immaginario: un frutto pieno di semi. un frutto, tante piante possibili. *pom-* viene dal latino *pomum* e dall'italiano *pomo*, e dalla melagrana, un solo frutto che contiene centinaia di semi. *-uku* non significa niente; serve a far suonare la parola piccola, morbida e un po' strana, più creatura che azienda. qualcosa tra una pianta, un organismo da laboratorio e una macchina per far crescere app.
 
-> stato: in uso. i pacchetti sono su npm come `@lndrstrll/pomuku-*`, e georgie, linkulino e cibetti ci girano sopra; poi toccherà a flax. [architettura](docs/architecture.md) (in inglese) racconta cosa è stato costruito e perché.
+> stato: in uso. i pacchetti sono su npm come `@lndrstrll/pomuku-*`, e tutte e quattro le app, georgie, linkulino, flax e cibetti, ci girano sopra. [architettura](docs/architecture.md) (in inglese) racconta cosa è stato costruito e perché.
 
 ## l'idea
 
