@@ -12,7 +12,7 @@ const i18n = createI18n({ app: 'pomuku', resources: strings })
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nextProvider i18n={i18n}>
-      <MascotProvider images={{ still: '/pomuku.svg' }}>
+      <MascotProvider images={{ still: '/pomuku.webp', footer: '/pomuku-footer.gif', large: '/pomuku.gif' }}>
         <BusyProvider>
           <App />
         </BusyProvider>

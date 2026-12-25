@@ -1,6 +1,7 @@
 import { AppShell, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, FooterMascot, LanguageSwitcher, Mascot, NavGlyph } from '@lndrstrll/pomuku-ui'
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Graph } from './Graph'
 import { repo, seeds } from './seeds'
 
 /** The page: laid out on the shell its apps use, so that the family looks like one. */
@@ -31,16 +32,28 @@ export function App() {
       }
       footer={{
         left: (
-          <a
-            href="https://www.leandroestrella.com/"
-            target="_blank"
-            rel="noreferrer"
-            aria-label={t('nav.portfolio')}
-            title={t('nav.portfolio')}
-            className="opacity-70 transition-opacity hover:opacity-100"
-          >
-            <img src="https://www.leandroestrella.com/favicon.ico" alt="" className="size-6 rounded-sm" />
-          </a>
+          <>
+            <a
+              href="https://www.leandroestrella.com/"
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t('nav.portfolio')}
+              title={t('nav.portfolio')}
+              className="opacity-70 transition-opacity hover:opacity-100"
+            >
+              <img src="https://www.leandroestrella.com/favicon.ico" alt="" className="size-6 rounded-sm" />
+            </a>
+            <a
+              href={repo}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t('nav.repo')}
+              title={t('nav.repo')}
+              className="text-muted-foreground hover:text-foreground opacity-80 transition hover:opacity-100"
+            >
+              <GitHubMark />
+            </a>
+          </>
         ),
         center: (
           <FooterMascot label="pomuku">
@@ -49,27 +62,16 @@ export function App() {
             </a>
           </FooterMascot>
         ),
-        right: repo && (
-          <a
-            href={repo}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={t('nav.repo')}
-            title={t('nav.repo')}
-            className="text-muted-foreground hover:text-foreground opacity-80 transition hover:opacity-100"
-          >
-            <GitHubMark />
-          </a>
-        ),
       }}
     >
-      <div className="mx-auto w-full max-w-3xl">
-        <Mascot className="w-24" />
+      <div className="w-full">
+        <Animated src="/pomuku.gif" still="/pomuku.webp" className="size-32" />
         <h1 className="mt-6 mb-3 text-3xl font-semibold tracking-tight">pomuku</h1>
         <p className="my-4 leading-relaxed">{t('lead')}</p>
         <p className="my-4 leading-relaxed">{t('name')}</p>
 
         <Heading>{t('idea.title')}</Heading>
+        <Graph />
         <p className="my-4 leading-relaxed">{t('idea.genes')}</p>
         <p className="my-4 leading-relaxed">{t('idea.skin')}</p>
 
@@ -98,7 +100,7 @@ function Seed({ name, repo, soon }: (typeof seeds)[number]) {
   return (
     <Card className="h-full">
       <CardHeader className="flex items-center gap-3">
-        <img src={`/seeds/${name}.webp`} alt="" width={240} height={240} className="size-16 shrink-0 object-contain" />
+        <Animated src={`/seeds/${name}.webp`} still={`/seeds/still/${name}.webp`} className="size-24 shrink-0" />
         <div className="grid min-w-0 gap-1">
           <CardTitle className="flex flex-wrap items-center gap-2">
             {name}
@@ -110,7 +112,7 @@ function Seed({ name, repo, soon }: (typeof seeds)[number]) {
       <CardContent className="mt-auto flex flex-wrap gap-2">
         {/* the name in the label, since four links reading "open the app" say little on their own */}
         <Button asChild size="sm">
-          <a href={`https://${name}.leandroestrella.com`} aria-label={`${t('seeds.open')}: ${name}`}>
+          <a href={`https://${name}.leandroestrella.com`} target="_blank" rel="noreferrer" aria-label={`${t('seeds.open')}: ${name}`}>
             {t('seeds.open')}
           </a>
         </Button>
@@ -123,6 +125,16 @@ function Seed({ name, repo, soon }: (typeof seeds)[number]) {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** A character, moving; still for a visitor who asks for less motion. */
+function Animated({ src, still, className }: { src: string; still: string; className: string }) {
+  return (
+    <picture>
+      <source srcSet={still} media="(prefers-reduced-motion: reduce)" />
+      <img src={src} alt="" draggable={false} className={`object-contain select-none ${className}`} />
+    </picture>
   )
 }
 

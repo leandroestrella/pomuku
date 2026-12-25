@@ -9,6 +9,8 @@ on:
       - master
     paths:
       - site/**
+      # the page draws the readmes' graph
+      - README*.md
       - packages/ui/**
       - packages/i18n/**
       - packages/config/**

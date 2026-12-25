@@ -1,5 +1,5 @@
-/** pomuku's own repo, linked in the footer once it's public; null leaves the link out. */
-export const repo: string | null = null
+/** pomuku's own repo, linked in the footer. */
+export const repo = 'https://github.com/leandroestrella/pomuku'
 
 /**
  * The apps grown from pomuku. Each one's repo is linked once it's public;

@@ -1,6 +1,6 @@
 🇬🇧 [English](README.md) · 🇮🇹 [Italiano](README.it.md) · 🇪🇸 Español
 
-# 🫛 pomuku
+# <img src="site/public/pomuku.webp" alt="" width="48" align="center"> pomuku
 
 la fuente común de la que crece una familia de pequeñas web apps: un mismo kit de interfaz, inicio de sesión, capa de datos y backend compartidos, para que cada app solo tenga que ser ella misma.
 
@@ -15,7 +15,7 @@ pomuku no contiene las apps. las hace crecer.
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    P((🫛 pomuku))
+    P((pomuku))
     P --> C[🦉 cibetti<br/>la cocina: despensa,<br/>recetas, compras]
     P --> G[📚 georgie<br/>la biblioteca de casa]
     P --> L[💰 linkulino<br/>gastos compartidos<br/>y viajes]

@@ -5,7 +5,11 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it } from 'vitest'
 import { App } from './App'
-import { seeds } from './seeds'
+import en from '../../README.md?raw'
+import es from '../../README.es.md?raw'
+import it_ from '../../README.it.md?raw'
+import { graphIn } from './Graph'
+import { repo, seeds } from './seeds'
 import { strings } from './strings'
 
 afterEach(cleanup)
@@ -17,7 +21,7 @@ describe('the page', () => {
   it.each(LANGUAGES.map((language) => language.code))('says everything in %s, and links every app', (language) => {
     render(
       <I18nextProvider i18n={createI18n({ app: 'test', resources: strings, language })}>
-        <MascotProvider images={{ still: '/pomuku.svg' }}>
+        <MascotProvider images={{ still: '/pomuku.webp', footer: '/pomuku-footer.gif', large: '/pomuku.gif' }}>
           <BusyProvider>
             <App />
           </BusyProvider>
@@ -29,8 +33,16 @@ describe('the page', () => {
     for (const seed of seeds) {
       const link = screen.getByRole('link', { name: `${strings[language].seeds.open}: ${seed.name}` })
       expect(link.getAttribute('href')).toBe(`https://${seed.name}.leandroestrella.com`)
+      expect(link.getAttribute('target')).toBe('_blank')
     }
+    expect(screen.getByRole('link', { name: strings[language].nav.repo }).getAttribute('href')).toBe(repo)
     expect(screen.getAllByText(strings[language].seeds.soon)).toHaveLength(seeds.filter((seed) => seed.soon).length)
+  })
+
+  it.each([['en', en], ['it', it_], ['es', es]])('finds the graph in the %s readme, with every app on it', (_, readme) => {
+    const graph = graphIn(readme)
+    expect(graph).toMatch(/^flowchart/)
+    for (const seed of seeds) expect(graph).toContain(seed.name)
   })
 
   it('has the same words in every language', () => {
