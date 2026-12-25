@@ -54,13 +54,11 @@ function Seed({ name, repo, soon }: (typeof seeds)[number]) {
             {t('seeds.open')}
           </a>
         </Button>
-        {repo && (
-          <Button asChild size="sm" variant="outline">
-            <a href={repo} target="_blank" rel="noreferrer" aria-label={`${t('seeds.code')}: ${name}`}>
-              {t('seeds.code')}
-            </a>
-          </Button>
-        )}
+        <Button asChild size="sm" variant="outline">
+          <a href={repo} target="_blank" rel="noreferrer" aria-label={`${t('seeds.code')}: ${name}`}>
+            {t('seeds.code')}
+          </a>
+        </Button>
       </div>
     </Card>
   )
