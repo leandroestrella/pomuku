@@ -10,5 +10,5 @@ export const seeds: { name: 'georgie' | 'linkulino' | 'flax' | 'cibetti'; repo: 
   { name: 'georgie', repo: 'https://github.com/leandroestrella/georgie' },
   { name: 'linkulino', repo: 'https://github.com/leandroestrella/linkulino' },
   { name: 'flax', repo: 'https://github.com/leandroestrella/flax', soon: true },
-  { name: 'cibetti', repo: 'https://github.com/leandroestrella/cibetti', soon: true },
+  { name: 'cibetti', repo: 'https://github.com/leandroestrella/cibetti' },
 ]
