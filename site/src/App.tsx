@@ -32,28 +32,16 @@ export function App() {
       }
       footer={{
         left: (
-          <>
-            <a
-              href="https://www.leandroestrella.com/"
-              target="_blank"
-              rel="noreferrer"
-              aria-label={t('nav.portfolio')}
-              title={t('nav.portfolio')}
-              className="opacity-70 transition-opacity hover:opacity-100"
-            >
-              <img src="https://www.leandroestrella.com/favicon.ico" alt="" className="size-6 rounded-sm" />
-            </a>
-            <a
-              href={repo}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={t('nav.repo')}
-              title={t('nav.repo')}
-              className="text-muted-foreground hover:text-foreground opacity-80 transition hover:opacity-100"
-            >
-              <GitHubMark />
-            </a>
-          </>
+          <a
+            href="https://www.leandroestrella.com/"
+            target="_blank"
+            rel="noreferrer"
+            aria-label={t('nav.portfolio')}
+            title={t('nav.portfolio')}
+            className="opacity-70 transition-opacity hover:opacity-100"
+          >
+            <img src="https://www.leandroestrella.com/favicon.ico" alt="" className="size-6 rounded-sm" />
+          </a>
         ),
         center: (
           <FooterMascot label="pomuku">
@@ -61,6 +49,18 @@ export function App() {
               <Mascot footer className="w-8 sm:w-10" />
             </a>
           </FooterMascot>
+        ),
+        right: (
+          <a
+            href={repo}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={t('nav.repo')}
+            title={t('nav.repo')}
+            className="text-muted-foreground hover:text-foreground opacity-80 transition hover:opacity-100"
+          >
+            <GitHubMark />
+          </a>
         ),
       }}
     >
