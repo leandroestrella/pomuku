@@ -35,7 +35,6 @@ describe('the page', () => {
     }
     expect(screen.getByText(strings[language].seeds.next)).toBeTruthy()
     expect(screen.getByRole('link', { name: strings[language].nav.repo }).getAttribute('href')).toBe(repo)
-    expect(screen.getAllByText(strings[language].seeds.soon)).toHaveLength(seeds.filter((seed) => seed.soon).length)
   })
 
   it('has the same words in every language', () => {

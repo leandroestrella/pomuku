@@ -1,4 +1,4 @@
-import { Badge, Button, Card, CardDescription, CardTitle } from '@lndrstrll/pomuku-ui'
+import { Button, Card, CardDescription, CardTitle } from '@lndrstrll/pomuku-ui'
 import { useTranslation } from 'react-i18next'
 import { seeds } from './seeds'
 
@@ -32,7 +32,7 @@ export function Graph() {
 }
 
 /** One app: its character, what it is, and the way in. */
-function Seed({ name, repo, soon }: (typeof seeds)[number]) {
+function Seed({ name, repo }: (typeof seeds)[number]) {
   const { t } = useTranslation()
   return (
     <Card className="min-w-0 flex-1 gap-3 px-4 lg:text-center">
@@ -40,10 +40,7 @@ function Seed({ name, repo, soon }: (typeof seeds)[number]) {
         {/* the drawings are trimmed to their edges, so the same height makes them the same size; the widths differ */}
         <Animated src={`/seeds/${name}.webp`} still={`/seeds/still/${name}.webp`} className="h-18 w-24 lg:h-28 lg:w-38" />
         <div className="grid min-w-0 gap-1">
-          <CardTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 lg:flex-col">
-            {name}
-            {soon && <Badge variant="secondary">{t('seeds.soon')}</Badge>}
-          </CardTitle>
+          <CardTitle>{name}</CardTitle>
           <CardDescription>{t(`seeds.what.${name}`)}</CardDescription>
         </div>
       </div>
