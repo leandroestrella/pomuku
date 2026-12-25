@@ -1,0 +1,4 @@
+@import 'tailwindcss';
+/* The look every app shares, as it is: the page that presents pomuku wears its plain theme. */
+@import '@lndrstrll/pomuku-ui/theme.css';
+@import '@lndrstrll/pomuku-ui/font-geist.css';

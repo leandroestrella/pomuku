@@ -1,0 +1,24 @@
+{
+  "name": "pomuku-site",
+  "private": true,
+  "description": "pomuku.leandroestrella.com: the page that presents pomuku and the apps grown from it, laid out on the same packages as the apps",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@lndrstrll/pomuku-i18n": "*",
+    "@lndrstrll/pomuku-ui": "*",
+    "react": "^19",
+    "react-dom": "^19",
+    "react-i18next": "^17.0.9"
+  },
+  "devDependencies": {
+    "@lndrstrll/pomuku-config": "*",
+    "tailwindcss": "^4.3.2",
+    "vite": "^8.1.1"
+  }
+}
