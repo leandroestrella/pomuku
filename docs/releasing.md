@@ -46,6 +46,16 @@ git push
 
 ## after publishing
 
+npm takes a few minutes to serve the new versions. then make an app from them, somewhere outside this repo, and see it build:
+
+```sh
+npm create @lndrstrll/pomuku@latest try-out
+cd try-out/server && npm install && npm test && npm run build
+cd ../web && npm install && npm test && npm run build
+```
+
+`npm test` here can't stand in for this: it gives the app this repo's own `node_modules`, so it doesn't see what a fresh install brings.
+
 each app moves to the new version in its own repo (`npm install @lndrstrll/pomuku-server@0.x.y` and the others it uses), runs its tests, and deploys its worker and web app as usual. a change to `packages/server/sheet-script/Code.js` also has to be pushed to each app's sheets with clasp, as its changelog line says.
 
 a new app starts from `packages/create-app`, published with the others at the same version, so it depends on the version just released. whatever a change asks of the apps (a new setting, a new step) is made in its template too, in the same commit; `npm test` makes an app from it and builds it.
