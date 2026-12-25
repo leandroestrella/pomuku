@@ -8,16 +8,33 @@
 }
 
 /*
+ * One page, read to its end: the footer stays in view rather than sliding away
+ * and leaving an empty strip where it was, and on a tall screen the graph takes
+ * up what's left instead of leaving it blank above the footer.
+ */
+footer {
+  translate: none;
+}
+main {
+  display: flex;
+  flex-direction: column;
+}
+
+/*
  * The graph's lines, drawn by each app's own two pseudo-elements, so that they
  * follow however many apps there are. Narrow: ::before is the piece of trunk
  * running down past the app, ::after the branch to its card.
  */
 .branches {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   padding-left: 1.25rem;
 
   > li {
     position: relative;
     display: flex;
+    flex: 1 0 auto;
     padding: 1rem 0 0 1.5rem;
 
     &::before,

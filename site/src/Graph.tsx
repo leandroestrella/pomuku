@@ -10,8 +10,8 @@ import { seeds } from './seeds'
 export function Graph() {
   const { t } = useTranslation()
   return (
-    <div className="my-8">
-      <div className="bg-muted relative z-10 flex size-42 flex-col items-center justify-center rounded-full border border-(--branch) leading-none font-semibold lg:mx-auto">
+    <div className="mt-4 mb-6 flex flex-1 flex-col">
+      <div className="bg-background relative z-10 flex size-42 shrink-0 flex-col items-center justify-center rounded-full border border-(--branch) leading-none font-semibold lg:mx-auto">
         <Animated src="/pomuku-animated.webp" still="/pomuku.webp" className="mb-1 size-28" />
         pomuku
       </div>
@@ -37,7 +37,8 @@ function Seed({ name, repo, soon }: (typeof seeds)[number]) {
   return (
     <Card className="min-w-0 flex-1 gap-3 px-4 lg:text-center">
       <div className="flex items-center gap-3 lg:flex-col">
-        <Animated src={`/seeds/${name}.webp`} still={`/seeds/still/${name}.webp`} className="size-20 lg:size-28" />
+        {/* the drawings are trimmed to their edges, so the same height makes them the same size; the widths differ */}
+        <Animated src={`/seeds/${name}.webp`} still={`/seeds/still/${name}.webp`} className="h-18 w-24 lg:h-28 lg:w-38" />
         <div className="grid min-w-0 gap-1">
           <CardTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 lg:flex-col">
             {name}

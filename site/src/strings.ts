@@ -8,8 +8,7 @@ export const strings = {
     name: 'pomuku is an imagined organism: a fruit full of seeds. one fruit, many possible plants. pom- comes from the latin pomum and the italian pomo (fruit), and from the pomegranate, a single fruit holding hundreds of seeds. -uku means nothing at all; it makes the word sound small, soft and a little strange.',
     idea: {
       title: 'the idea',
-      genes: "pomuku doesn't contain the apps. it grows them. every seed carries the same genes (sign-in, the data layer, the sheet sync, the api) and grows into its own shape: its own data, pages, colours and name.",
-      skin: 'each app keeps its data in a google sheet you own: open it, edit it in bulk, or walk away with it. the app itself reads and writes a small, fast database, and the sheet stays a live copy.',
+      text: "pomuku doesn't contain the apps. it grows them. every seed carries the same genes (sign-in, the data layer, the sheet sync, the api) and grows into its own shape: its own data, pages, colours and name. each app keeps its data in a google sheet you own: open it, edit it in bulk, or walk away with it. the app itself reads and writes a small, fast database, and the sheet stays a live copy.",
     },
     seeds: {
       open: 'open the app',
@@ -27,8 +26,7 @@ export const strings = {
     name: "pomuku è un organismo immaginario: un frutto pieno di semi. un frutto, tante piante possibili. pom- viene dal latino pomum e dall'italiano pomo, e dalla melagrana, un solo frutto che contiene centinaia di semi. -uku non significa niente; fa suonare la parola piccola, morbida e un po' strana.",
     idea: {
       title: "l'idea",
-      genes: 'pomuku non contiene le app. le fa crescere. ogni seme porta gli stessi geni (accesso, livello dati, sincronizzazione col foglio, api) e cresce nella sua forma: i suoi dati, le sue pagine, i suoi colori e il suo nome.',
-      skin: "ogni app tiene i suoi dati in un foglio google tuo: aprilo, modificalo in blocco, o portatelo via. l'app legge e scrive in un piccolo database veloce, e il foglio resta una copia viva.",
+      text: "pomuku non contiene le app. le fa crescere. ogni seme porta gli stessi geni (accesso, livello dati, sincronizzazione col foglio, api) e cresce nella sua forma: i suoi dati, le sue pagine, i suoi colori e il suo nome. ogni app tiene i suoi dati in un foglio google tuo: aprilo, modificalo in blocco, o portatelo via. l'app legge e scrive in un piccolo database veloce, e il foglio resta una copia viva.",
     },
     seeds: {
       open: "apri l'app",
@@ -46,8 +44,7 @@ export const strings = {
     name: 'pomuku es un organismo imaginario: una fruta llena de semillas. una fruta, muchas plantas posibles. pom- viene del latín pomum y del italiano pomo (fruta), y de la granada, una sola fruta que guarda cientos de semillas. -uku no significa nada; hace que la palabra suene pequeña, blanda y un poco rara.',
     idea: {
       title: 'la idea',
-      genes: 'pomuku no contiene las apps. las hace crecer. cada semilla lleva los mismos genes (inicio de sesión, capa de datos, sincronización con la hoja, api) y crece con su propia forma: sus datos, sus páginas, sus colores y su nombre.',
-      skin: 'cada app guarda sus datos en una hoja de google tuya: ábrela, edítala en bloque, o llévatela. la app lee y escribe en una base de datos pequeña y rápida, y la hoja sigue siendo una copia viva.',
+      text: 'pomuku no contiene las apps. las hace crecer. cada semilla lleva los mismos genes (inicio de sesión, capa de datos, sincronización con la hoja, api) y crece con su propia forma: sus datos, sus páginas, sus colores y su nombre. cada app guarda sus datos en una hoja de google tuya: ábrela, edítala en bloque, o llévatela. la app lee y escribe en una base de datos pequeña y rápida, y la hoja sigue siendo una copia viva.',
     },
     seeds: {
       open: 'abrir la app',

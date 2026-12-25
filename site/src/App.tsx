@@ -65,13 +65,12 @@ export function App() {
       }}
     >
       <p className="mb-4 leading-relaxed">{t('lead')}</p>
-      <p className="my-4 leading-relaxed">{t('name')}</p>
+      <blockquote className="text-muted-foreground border-primary/40 mb-4 border-l-2 pl-4 leading-relaxed italic">{t('name')}</blockquote>
 
-      <h2 className="mt-10 mb-3 border-b pb-1.5 text-xl font-semibold tracking-tight">{t('idea.title')}</h2>
-      <p className="my-4 leading-relaxed">{t('idea.genes')}</p>
-      <p className="my-4 leading-relaxed">{t('idea.skin')}</p>
+      <h2 className="mt-6 mb-4 border-b pb-1.5 text-xl font-semibold tracking-tight">{t('idea.title')}</h2>
+      <p className="mb-4 leading-relaxed">{t('idea.text')}</p>
       <Graph />
-      <p className="text-muted-foreground my-4 text-sm">{t('seeds.selfHost')}</p>
+      <p className="text-muted-foreground -mb-3 text-sm">{t('seeds.selfHost')}</p>
     </AppShell>
   )
 }

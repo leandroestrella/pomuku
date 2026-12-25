@@ -6,7 +6,7 @@ la fuente común de la que crece una familia de pequeñas web apps: un mismo kit
 
 **pomuku** es un organismo imaginario: una fruta llena de semillas. una fruta, muchas plantas posibles. *pom-* viene del latín *pomum* y del italiano *pomo* (fruta), y de la granada, una sola fruta que guarda cientos de semillas. *-uku* no significa nada; está ahí para que la palabra suene pequeña, blanda y un poco rara, más criatura que empresa. algo entre una planta, un organismo de laboratorio y una máquina de hacer crecer apps.
 
-> estado: en uso. los paquetes están en npm como `@lndrstrll/pomuku-*`, y georgie y linkulino funcionan sobre ellos; siguen cibetti y flax. [arquitectura](docs/architecture.md) (en inglés) cuenta qué se construyó y por qué.
+> estado: en uso. los paquetes están en npm como `@lndrstrll/pomuku-*`, y georgie y linkulino funcionan sobre ellos; siguen flax y cibetti. [arquitectura](docs/architecture.md) (en inglés) cuenta qué se construyó y por qué.
 
 ## la idea
 
@@ -16,10 +16,10 @@ pomuku no contiene las apps. las hace crecer.
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
     P((pomuku))
-    P --> C[🦉 cibetti<br/>la cocina: despensa,<br/>recetas, compras]
     P --> G[📚 georgie<br/>la biblioteca de casa]
     P --> L[💰 linkulino<br/>gastos compartidos<br/>y viajes]
     P --> F[🧵 flax<br/>postulaciones laborales]
+    P --> C[🦉 cibetti<br/>la cocina: despensa,<br/>recetas, compras]
     P -.-> N[la próxima]
 ```
 
