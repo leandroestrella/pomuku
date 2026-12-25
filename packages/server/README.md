@@ -82,7 +82,7 @@ everything is under `/api/v1`, answers json shaped `{ ok: true, … }` or `{ ok:
 | `POST /<table>` | the table's `write` | adds a row; the id is minted. with an `x-request-id` header, the same request sent again adds nothing and gets the row it made |
 | `PATCH /<table>/:id` | the table's `write` | changes the fields sent; with `rev`, refused if the row was saved since |
 | `DELETE /<table>/:id` | the table's `write` | removes the row; `?rev=` as above |
-| `GET /history` | members | the log, newest first; `?limit=` and `?before=<seq>`. changes to the users table, which name people by email, are shown to admins only |
+| `GET /history` | members | the log, newest first; `?limit=` and `?before=<seq>`. changes to a table the reader may not read are left out, and those to the users table, which name people by email, are for admins only |
 | `GET` `POST /users`, `PATCH` `DELETE /users/:email` | admins | the allowlist |
 | `GET` `POST /tokens`, `DELETE /tokens/:id` | admins | access tokens for machines |
 | `POST /sync/visit` | anyone | looks at the sheet if the last look is a few minutes old; the web app calls it when someone opens it |

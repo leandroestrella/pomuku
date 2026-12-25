@@ -241,7 +241,11 @@ export function createClient(options: ClientOptions) {
     scopes.set(key, scope)
     const held = memory.get(key)
     if (held && held.expires > now()) return shownValue(key) as T
-    remember(key, pick(await get(path)))
+    const reader = account
+    const value = pick(await get(path))
+    // the account changed while this was on its way: whoever is here now doesn't get a copy of it
+    if (scope === 'account' && account !== reader) return value
+    remember(key, value)
     return shownValue(key) as T
   }
 
@@ -260,18 +264,18 @@ export function createClient(options: ClientOptions) {
   let flushing: Promise<void> | null = null
 
   function queue(): QueuedSave[] {
-    if (!storage) return memoryQueue
+    if (!storage) return memoryQueues.get(queueKey()) ?? []
     try {
       return JSON.parse(storage.getItem(queueKey()) ?? '[]') as QueuedSave[]
     } catch {
       return []
     }
   }
-  // without storage the queue only lasts as long as the page
-  let memoryQueue: QueuedSave[] = []
+  // without storage a queue only lasts as long as the page
+  const memoryQueues = new Map<string, QueuedSave[]>()
 
   function saveQueue(saves: QueuedSave[]): void {
-    memoryQueue = saves
+    memoryQueues.set(queueKey(), saves)
     try {
       if (saves.length) storage?.setItem(queueKey(), JSON.stringify(saves))
       else storage?.removeItem(queueKey())
@@ -449,19 +453,21 @@ export function createClient(options: ClientOptions) {
 
   // --- who is signed in -----------------------------------------------------
 
-  /** Forgets everything read for the account, in memory and on the device. Its queue of unsent saves stays. */
-  function forgetAccount(): void {
-    for (const [key, scope] of scopes) {
-      if (scope !== 'account') continue
-      memory.delete(key)
-      const where = deviceKey(key)
-      try {
-        if (where) storage?.removeItem(where)
-      } catch {
-        // nothing was kept
-      }
-    }
+  /**
+   * Forgets everything read for an account, in memory and on the device: the
+   * copies of pages not opened since this page loaded too, so they're found by
+   * name rather than by what was read. Its queue of unsent saves stays.
+   */
+  function forgetAccount(whose: string | null): void {
+    for (const [key, scope] of scopes) if (scope === 'account') memory.delete(key)
     inFlight.clear()
+    if (!storage || !whose) return
+    try {
+      const kept = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+      for (const key of kept) if (key?.startsWith(`${prefix}data.`) && key.endsWith(`.${whose}`)) storage.removeItem(key)
+    } catch {
+      // storage blocked: nothing was kept
+    }
   }
 
   let visited = false
@@ -476,15 +482,18 @@ export function createClient(options: ClientOptions) {
     request: attempt,
     /** Whose token goes with every request from now on, and whose copies are shown. */
     signIn(session: { token: string; account: string }) {
+      if (account !== null && account !== session.account) forgetAccount(account)
       token = session.token
       account = session.account
       if (queue().length) void flush()
     },
     signOut() {
-      forgetAccount()
+      forgetAccount(account)
       token = null
       account = null
     },
+    /** Drops an account's copies from the device when its sign-in ended while the app was closed. */
+    forget: (whose: string) => forgetAccount(whose),
     /** Called when the backend refuses the token: the sign-in has ended. */
     onUnauthorized(listener: () => void) {
       unauthorized.add(listener)

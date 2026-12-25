@@ -297,6 +297,19 @@ describe('an edit in the sheet reaches the app', () => {
     expect(signedIn.json.user).toEqual({ name: 'Bob', language: 'it', role: 'member' })
   })
 
+  it('signs out for good someone taken off the users tab, and nobody else', async () => {
+    const { token } = (await call('POST', '/session', { body: { credential: await google.sign({ email: 'bob@example.com' }) } })).json
+    expect((await call('GET', '/notes', { token })).status).toBe(200)
+    const bob = sheet.tabs.Users!.find((row) => String(row[0]).toLowerCase() === 'bob@example.com')!
+    sheet.edit((tabs) => void tabs.Users!.splice(tabs.Users!.indexOf(bob), 1))
+    await syncNow()
+    sheet.edit((tabs) => void tabs.Users!.push(bob))
+    await syncNow()
+    // back on the list, but the old sign-in stays ended
+    expect((await call('GET', '/notes', { token })).status).toBe(401)
+    expect((await call('GET', '/notes', { token: admin })).status).toBe(200)
+  })
+
   it('keeps the rows of a tab that lost most of them, unless asked to remove them', async () => {
     for (let i = 0; i < 12; i++) await save('POST', '/notes', { bookId: 'AUS-EMM-1815', text: `note ${i}` })
     await syncNow()
@@ -372,6 +385,12 @@ describe('who may start a sync', () => {
     sheet.fail(1)
     const down = await call('POST', '/sync', { secret: SECRET })
     expect([down.status, down.json.error]).toEqual([502, 'the sheet could not be synced: google answered 503: unavailable'])
+
+    // a visit is open to anyone, so it doesn't say why
+    sheet.fail(1)
+    clock = new Date(clock.getTime() + 6 * 60_000)
+    const visit = await call('POST', '/sync/visit')
+    expect([visit.status, visit.json.error]).toEqual([502, 'the sheet could not be synced'])
 
     app = library({ verifyGoogleToken: google.verify, sheets: () => null })
     expect((await call('POST', '/sync', { secret: SECRET })).status).toBe(503)

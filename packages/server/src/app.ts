@@ -9,6 +9,7 @@
  */
 import { createMcpHandler } from '@modelcontextprotocol/server'
 import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { evaluateUser, googleVerifier, type TokenVerifier } from './auth/google.js'
 import { randomSecret, sameString, sha256 } from './auth/secrets.js'
@@ -123,6 +124,8 @@ export interface AppOptions<S extends Schema, E extends Env = Env> {
 
 const SESSION_PREFIX = 'pms_'
 const TOKEN_PREFIX = 'pmt_'
+/** The largest sign-in request read. Google's token is under 2 KB, and this is the one body read from someone not signed in. */
+const MAX_SIGN_IN_BYTES = 16 * 1024
 
 const emails = (list: string | undefined) =>
   (list ?? '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)
@@ -247,14 +250,18 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
     }
   }
 
-  /** The history log, newest first. A users entry names someone by their email, which only admins ever see. */
+  /**
+   * The history log, newest first, without the changes to tables the reader
+   * may not read: an entry shows a row's values. The users table is one of
+   * them for everyone but admins, as its entries name people by their email.
+   */
   const readHistory = async (c: AnyContext, limit: number, before?: number) => {
-    const actor = c.var.actor
-    const everyone = actor?.kind === 'person' && actor.role === 'admin' ? '' : "AND entity != 'users'"
+    const hidden = [...Object.values(schema.tables), schema.users].filter((table) => refusal(c.var.actor, table.read, 'read')).map((table) => table.name)
+    const readable = hidden.length ? `AND entity NOT IN (${hidden.map(() => '?').join(', ')})` : ''
     const result = await c.var.db.query(
       `SELECT seq, at, actor, actor_kind AS actorKind, action, entity, entity_id AS entityId, label, changes
-       FROM history WHERE seq < ? ${everyone} ORDER BY seq DESC LIMIT ?`,
-      [before ?? Number.MAX_SAFE_INTEGER, limit],
+       FROM history WHERE seq < ? ${readable} ORDER BY seq DESC LIMIT ?`,
+      [before ?? Number.MAX_SAFE_INTEGER, ...hidden, limit],
     )
     return result.rows
   }
@@ -405,6 +412,16 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
   // --- sign-in --------------------------------------------------------------
 
   const publicUser = (actor: Extract<Actor, { kind: 'person' }>) => ({ name: actor.name, language: actor.language, role: actor.role })
+
+  api.use(
+    '/session',
+    bodyLimit({
+      maxSize: MAX_SIGN_IN_BYTES,
+      onError: () => {
+        throw new ApiError(413, 'the sign-in request is too large')
+      },
+    }),
+  )
 
   /** Trades a google id token for a session token. */
   api.post('/session', async (c) => {
@@ -572,7 +589,9 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
       const { ran } = await sync.visit(c.var.db, sheets)
       return c.json({ ok: true, ran })
     } catch (error) {
-      throw failed(error)
+      // anyone can call this, so what went wrong goes to the worker's log; "sync now" shows it to an admin
+      console.error('the sheet could not be synced:', error)
+      throw new ApiError(502, 'the sheet could not be synced')
     }
   })
 
@@ -673,6 +692,12 @@ export function createApp<S extends Schema, E extends Env = Env>(options: AppOpt
   }
 
   const app = new Hono<AppEnv<E>>()
+  // answers hold people's data: no copy is kept on the way, and a browser never takes one for a page or a script
+  app.use('*', async (c, next) => {
+    await next()
+    if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store')
+    c.header('x-content-type-options', 'nosniff')
+  })
   app.route('/api/v1', api)
   app.notFound((c) => c.json({ ok: false, error: `no such endpoint: ${c.req.method} ${c.req.path}` }, 404))
   app.onError((error, c) => {

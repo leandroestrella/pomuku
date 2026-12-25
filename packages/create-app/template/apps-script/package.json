@@ -6,11 +6,11 @@
   "scripts": {
     "login": "clasp login",
     "push": "clasp push -f",
-    "open": "clasp open",
+    "open": "clasp open-script",
     "push:prod": "clasp -P .clasp.prod.json push -f",
-    "open:prod": "clasp -P .clasp.prod.json open"
+    "open:prod": "clasp -P .clasp.prod.json open-script"
   },
   "devDependencies": {
-    "@google/clasp": "^2.5.0"
+    "@google/clasp": "^3.4.1"
   }
 }

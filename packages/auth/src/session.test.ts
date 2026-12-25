@@ -107,11 +107,14 @@ describe('coming back', () => {
     await signIn(first.auth)
     const { expiresAt } = JSON.parse(first.storage.getItem('library.session')!)
     backend.network.requests.length = 0
+    first.storage.setItem(`library.data.table:notes.sub-${ADMIN}`, '[]')
     const later = page(first.storage, { now: () => new Date(expiresAt).getTime() - 30_000 })
     expect(later.auth.getState().status).toBe('anonymous')
     await later.auth.restore()
     expect(backend.network.requests).toEqual([])
     expect(first.storage.getItem('library.session')).toBeNull()
+    // and the account's data doesn't stay on the device without it
+    expect(first.storage.getItem(`library.data.table:notes.sub-${ADMIN}`)).toBeNull()
   })
 
   it('picks up what changed about the account meanwhile', async () => {

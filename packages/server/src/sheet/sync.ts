@@ -519,6 +519,8 @@ export function createSync(options: SyncOptions) {
               { sql: LOG_IF, params: [at, 'delete', table.name, id, labelOf(table, before, id), 'removed from the sheet; ' + diffFields(before, null, fields)] },
               { sql: 'DELETE FROM snapshot WHERE key = ?', params: [snapshotKey(table, id)] },
             )
+            // someone taken off the allowlist is signed out for good, as when an admin removes them in the app
+            if (table === schema.users) statements.push({ sql: 'DELETE FROM sessions WHERE email = ? AND email NOT IN (SELECT id FROM users)', params: [id] })
           }
         }
 

@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/pomuku-config",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "pomuku's presets for an app's web build: typescript, oxlint, vite and vitest",
   "license": "MIT",
   "author": "leandro estrella",
