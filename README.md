@@ -1,12 +1,12 @@
 🇬🇧 English · 🇮🇹 [Italiano](README.it.md) · 🇪🇸 [Español](README.es.md)
 
-# 🫛 pomuku
+# <img src="site/public/pomuku.webp" alt="" width="48" align="center"> pomuku
 
 the common source a family of small web apps grows from: one shared interface kit, sign-in, data layer and backend, so that each app only has to be itself.
 
 **pomuku** is an imagined organism: a fruit full of seeds. one fruit, many possible plants. *pom-* comes from the latin *pomum* and the italian *pomo* (fruit), and from the pomegranate, a single fruit holding hundreds of seeds. *-uku* means nothing at all; it's there to make the word sound small, soft and a little strange, more like a creature than a company. somewhere between a plant, a lab organism and a machine for growing apps.
 
-> status: in use. the packages are on npm as `@lndrstrll/pomuku-*`, and georgie and linkulino run on them; cibetti and flax are next. [architecture](docs/architecture.md) records what's built and why.
+> status: in use. the packages are on npm as `@lndrstrll/pomuku-*`, and georgie and linkulino run on them; flax and cibetti are next. [architecture](docs/architecture.md) records what's built and why.
 
 ## the idea
 
@@ -15,11 +15,11 @@ pomuku doesn't contain the apps. it grows them.
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
-    P((🫛 pomuku))
-    P --> C[🦉 cibetti<br/>the kitchen: pantry,<br/>recipes, shopping]
+    P((pomuku))
     P --> G[📚 georgie<br/>the home library]
     P --> L[💰 linkulino<br/>shared expenses<br/>and trips]
     P --> F[🧵 flax<br/>job applications]
+    P --> C[🦉 cibetti<br/>the kitchen: pantry,<br/>recipes, shopping]
     P -.-> N[the next one]
 ```
 

@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+/* The look every app shares, as it is: the page that presents pomuku wears its plain theme. */
+@import '@lndrstrll/pomuku-ui/theme.css';
+@import '@lndrstrll/pomuku-ui/font-geist.css';
+
+:root {
+  --branch: color-mix(in oklab, var(--muted-foreground) 55%, var(--background));
+}
+
+/*
+ * One page, read to its end: the footer stays in view rather than sliding away
+ * and leaving an empty strip where it was, and on a tall screen the graph takes
+ * up what's left instead of leaving it blank above the footer.
+ */
+footer {
+  translate: none;
+}
+main {
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * The graph's lines, drawn by each app's own two pseudo-elements, so that they
+ * follow however many apps there are. Narrow: ::before is the piece of trunk
+ * running down past the app, ::after the branch to its card.
+ */
+.branches {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-left: 1.25rem;
+
+  > li {
+    position: relative;
+    display: flex;
+    flex: 1 0 auto;
+    padding: 1rem 0 0 1.5rem;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      border: 0 solid var(--branch);
+    }
+    &::before {
+      top: 0;
+      bottom: 0;
+      border-left-width: 1px;
+    }
+    &::after {
+      top: calc(50% + 0.5rem); /* the card's middle: the item's own is off by half its top padding */
+      width: 1.5rem;
+      border-top-width: 1px;
+    }
+    /* up behind pomuku's circle, whose edge curves away from the trunk */
+    &:first-child::before {
+      top: -2.5rem;
+    }
+    &:last-child::before {
+      bottom: calc(50% - 0.5rem);
+    }
+    &.next::before,
+    &.next::after {
+      border-style: dashed;
+    }
+  }
+}
+
+/* Wide: ::before is the line coming from the left, ::after the one going on to the right and down to the card. */
+@media (width >= 64rem) {
+  .branches {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    margin: 1.75rem -0.5rem 0;
+    padding: 0;
+    position: relative;
+
+    /* from pomuku down to the line */
+    &::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: -1.75rem;
+      height: 1.75rem;
+      border-left: 1px solid var(--branch);
+    }
+
+    > li {
+      padding: 1.75rem 0.5rem 0;
+
+      &::before,
+      &:first-child::before,
+      &:last-child::before {
+        inset: 0 50% auto 0;
+        border-width: 1px 0 0;
+      }
+      &::after {
+        inset: 0 0 auto 50%;
+        width: auto;
+        height: 1.75rem;
+        border-width: 1px 0 0 1px;
+      }
+      &:first-child::before {
+        display: none;
+      }
+      &:last-child::after {
+        border-top-width: 0;
+      }
+    }
+  }
+}
