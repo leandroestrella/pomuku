@@ -17,7 +17,7 @@ export function App() {
       brand={
         <a href="/" className="min-w-0">
           <h1 className="truncate text-lg leading-none font-semibold tracking-tight sm:text-xl">pomuku</h1>
-          <p className="text-muted-foreground hidden text-xs sm:block">{t('tagline')}</p>
+          <p className="text-muted-foreground text-xs">{t('tagline')}</p>
         </a>
       }
       nav={
