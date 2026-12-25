@@ -106,6 +106,8 @@ export function createAuth(options: AuthOptions) {
       const kept = JSON.parse(storage?.getItem(key) ?? 'null') as Remembered | null
       if (!kept?.token || new Date(kept.expiresAt).getTime() <= now() + MARGIN_MS) {
         storage?.removeItem(key)
+        // the sign-in ended while the app was closed: what it left on the device goes, as when signing out
+        if (kept?.account) client.forget(kept.account)
         return null
       }
       return kept

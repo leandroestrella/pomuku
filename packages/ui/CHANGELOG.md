@@ -1,5 +1,11 @@
 # @lndrstrll/pomuku-ui
 
+## 0.2.2
+
+### Patch Changes
+
+- @lndrstrll/pomuku-i18n@0.2.2
+
 ## 0.2.1
 
 ### Patch Changes

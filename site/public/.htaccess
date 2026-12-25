@@ -1,9 +1,18 @@
 Options -Indexes
 
+# Dot-files are for the server and the deploy, never for visitors: the list of
+# what was uploaded, for one.
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # No other site may frame a page, no plugin may load, and nothing slipped into
+  # a page can change where its relative links point.
+  Header always set Content-Security-Policy "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
   Header always set Strict-Transport-Security "max-age=31536000"
   # index.html names the current build's files, so it's never kept; those files
   # carry a hash of what's in them in their name, so they can be kept for a year.

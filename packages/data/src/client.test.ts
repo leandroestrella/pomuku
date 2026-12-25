@@ -157,6 +157,41 @@ describe('reads', () => {
     expect(made.table<Note>('notes', { scope: 'account' }).peek()).toBeNull()
   })
 
+  it("drops the account's copies of tables this page never opened, too", async () => {
+    const storage = memoryStorage()
+    await client(storage).table<Note>('notes', { scope: 'account' }).list()
+    storage.setItem('library.data.table:notes.bob', '[]')
+    storage.setItem('library.queue.ada', '[]')
+    client(storage).signOut()
+    expect([...storage.data.keys()].sort()).toEqual(['library.data.table:notes.bob', 'library.queue.ada'])
+  })
+
+  it('gives the next account nothing of the last, even without a sign-out or with a read still on its way', async () => {
+    const storage = memoryStorage()
+    const made = client(storage)
+    const notes = made.table<Note>('notes', { scope: 'account' })
+    await notes.create({ bookId: 'B1', text: "ada's" })
+    await notes.list()
+    made.signIn({ token: session, account: 'bob' })
+    expect(notes.peek()).toBeNull()
+    expect([...storage.data.keys()]).toEqual([])
+
+    const onItsWay = notes.list()
+    made.signOut()
+    expect(await onItsWay).toHaveLength(1)
+    expect(notes.peek()).toBeNull()
+    expect([...storage.data.keys()]).toEqual([])
+  })
+
+  it("keeps one account's unsent saves from the next, with nowhere to keep them on the device", async () => {
+    const made = client(null)
+    network.offline = true
+    await made.table<Note>('notes', { scope: 'account', offline: true }).create({ bookId: 'B1', text: "ada's" })
+    expect(made.pending()).toHaveLength(1)
+    made.signIn({ token: session, account: 'bob' })
+    expect(made.pending()).toEqual([])
+  })
+
   it('works with nowhere to keep copies', async () => {
     const books = client(null).table<Book>('books')
     await books.create({ title: 'Emma' })

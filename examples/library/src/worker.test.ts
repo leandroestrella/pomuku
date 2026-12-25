@@ -7,6 +7,8 @@
 import { d1, migrate, type Change } from '@lndrstrll/pomuku-server'
 import { databaseUse, testD1, testGoogle } from '@lndrstrll/pomuku-server/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createApp } from '@lndrstrll/pomuku-server'
+import { defineSchema, table, text } from '@lndrstrll/pomuku-server/schema'
 import { schema, type Book } from './schema.js'
 import { library } from './worker.js'
 
@@ -64,7 +66,21 @@ describe('health', () => {
   })
 })
 
+describe('every answer', () => {
+  it('is kept by nobody on the way, and never taken for a page, refusals included', async () => {
+    for (const path of ['/health', '/books', '/notes', '/nothing-here']) {
+      const { headers } = (await call('GET', path)).response
+      expect([path, headers.get('cache-control'), headers.get('x-content-type-options')]).toEqual([path, 'no-store', 'nosniff'])
+    }
+  })
+})
+
 describe('sign-in', () => {
+  it('does not read a sign-in request far larger than any real one', async () => {
+    const { status, json } = await call('POST', '/session', { body: { credential: 'x'.repeat(20_000) } })
+    expect([status, json.error]).toEqual([413, 'the sign-in request is too large'])
+  })
+
   it('turns a google id token into a session for an admin named in the settings, creating their users row', async () => {
     const { status, json } = await call('POST', '/session', { body: { credential: await google.sign({ email: ADMIN, name: 'Ada L.' }) } })
     expect(status).toBe(201)
@@ -204,6 +220,26 @@ describe('rows', () => {
     expect(await seen(bob)).toContain('books')
   })
 
+  it("leaves a table only admins may read out of everyone else's history", async () => {
+    const own = defineSchema({ tables: { salaries: table({ tab: 'Salaries', columns: { amount: text('Amount') }, read: 'admin', write: 'admin' }), books: table({ tab: 'Books', columns: { title: text('Title') } }) } })
+    const database = await testD1()
+    try {
+      const db = d1(database.binding)
+      await migrate(db, own)
+      const secret = 'a'.repeat(64)
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+      await db.query("INSERT INTO tokens (id, name, secret_hash, scope, created_at, created_by) VALUES ('t1', 'assistant', ?, 'read', '', '')", [hash])
+      for (const entity of ['salaries', 'books'])
+        await db.query("INSERT INTO history (at, actor, actor_kind, action, entity, entity_id, label, changes) VALUES ('', 'Ada', 'person', 'create', ?, 'x', '', 'amount: 100')", [entity])
+      const made = createApp({ name: 'own', schema: own, sheets: () => null })
+      const response = await made.fetch(new Request('https://api.example/api/v1/history', { headers: { authorization: `Bearer pmt_t1_${secret}` } }), { DB: database.binding } as never, context)
+      expect(response.status).toBe(200)
+      expect(((await response.json()) as any).entries.map((entry: any) => entry.entity)).toEqual(['books'])
+    } finally {
+      await database.dispose()
+    }
+  })
+
   it('queues every changed row for the sheet, and hands the changes to the work that runs after the answer', async () => {
     const { results } = await env.DB.prepare("SELECT entity, entity_id, op FROM outbox WHERE entity = 'books' ORDER BY seq").all()
     expect(results).toEqual([
@@ -272,7 +308,8 @@ describe('access tokens', () => {
       ['dashboard', 'read', 'Ada L.', null],
       ['assistant', 'write', 'Ada L.', null],
     ])
-    expect(JSON.stringify(listed)).not.toContain(reader.split('_')[2])
+    // everything after `pmt_<id>_`: the secret may hold a `_` of its own
+    expect(JSON.stringify(listed)).not.toContain(reader.replace(/^pmt_[a-z0-9]+_/, ''))
     expect((await call('POST', '/tokens', { token: admin, body: { name: 'x', scope: 'everything' } })).status).toBe(422)
   })
 
