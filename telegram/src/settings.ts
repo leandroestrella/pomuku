@@ -35,13 +35,14 @@ export interface Person {
   tokens: Partial<Record<AppName, string>>
 }
 
-/** The people listed, or an error that says what's wrong without repeating any of it: the list holds tokens. */
+/** The people listed (nobody while PEOPLE isn't set, as when setting up), or an error that says what's wrong without repeating any of it: the list holds tokens. */
 export function peopleOf(json: string | undefined): Person[] {
+  if (!json?.trim()) return []
   let list: unknown
   try {
-    list = JSON.parse(json ?? '')
+    list = JSON.parse(json)
   } catch {
-    throw new Error('PEOPLE is missing or is not json')
+    throw new Error('PEOPLE is not json')
   }
   if (!Array.isArray(list)) throw new Error('PEOPLE must be a list')
   return list.map((entry: Partial<Person> | null, i) => {

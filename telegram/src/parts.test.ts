@@ -31,7 +31,8 @@ it('takes the model’s arguments only when they are what they should be', () =>
 
 it('reads who may use the bot, and never repeats a token when something is wrong', () => {
   expect(peopleOf('[{"telegram":1,"name":" ada ","tokens":{"flax":"pmt_x"}}]')).toEqual([{ telegram: 1, name: 'ada', language: undefined, tokens: { flax: 'pmt_x' } }])
-  for (const wrong of ['', '{}', '[{"telegram":"1","name":"a"}]', '[{"telegram":1}]', '[{"telegram":1,"name":"a","tokens":{"flax":"hunter2"}}]', '[{"telegram":1,"name":"a","tokens":{"other":"pmt_x"}}]']) {
+  expect(peopleOf(undefined)).toEqual([])
+  for (const wrong of ['[', '{}', '[{"telegram":"1","name":"a"}]', '[{"telegram":1}]', '[{"telegram":1,"name":"a","tokens":{"flax":"hunter2"}}]', '[{"telegram":1,"name":"a","tokens":{"other":"pmt_x"}}]']) {
     expect(() => peopleOf(wrong)).toThrow(/^PEOPLE((?!hunter2).)*$/)
   }
 })

@@ -68,7 +68,7 @@ npx wrangler secret put PEOPLE -c wrangler.local.jsonc
 [{ "telegram": 123456789, "name": "ada", "language": "it", "tokens": { "georgie": "pmt_…", "linkulino": "pmt_…" } }]
 ```
 
-- `telegram` is their numeric id, not the @name. to find it, save the secret with `[]`, do step 6, have them write to the bot, and read the id in `npx wrangler tail -c wrangler.local.jsonc`; then save it again with them in it
+- `telegram` is their numeric id, not the @name. to find it, do step 6 before saving this secret, have them write to the bot, and read the id in `npx wrangler tail -c wrangler.local.jsonc`
 - `name` is their name as the apps have it: it says who paid and whose book it is
 - `language` is `en`, `it` or `es`; without it the bot follows telegram's
 - `tokens` has the apps they may use
