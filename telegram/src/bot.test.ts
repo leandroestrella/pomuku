@@ -294,11 +294,19 @@ describe('photos, voice notes and questions', () => {
     expect(bot.written().at(-1)!.path).toBe('/books/NEW-1/cover')
   })
 
+  it('reads the largest size of a photo, and saves a lighter one as the cover', async () => {
+    Object.assign(bot.files, { x: new Uint8Array([1]), y: new Uint8Array([2]) })
+    await bot.write({ photo: [{ file_id: 's', width: 90, height: 60 }, { file_id: 'x', width: 800, height: 600 }, { file_id: 'y', width: 1280, height: 960 }] }, [['georgie_add_book', { title: 'Emma' }]])
+    expect(bot.model.asked[0].contents[0].parts.at(-1).inlineData.data).toBe('Ag==')
+    await bot.tap('add')
+    expect(bot.written().at(-1)!.body).toEqual({ image: 'AQ==', contentType: 'image/jpeg' })
+  })
+
   it('says when the cover could not be saved, once the book is', async () => {
     bot.files.p = new Uint8Array([1])
     bot.apps['georgie POST /books/NEW-1/cover'] = { status: 502, error: 'no' }
     await bot.write({ photo: [{ file_id: 'p' }] }, [['georgie_add_book', { title: 'Emma' }]])
-    expect((await bot.tap('add')).text).toMatch(/^✅[\s\S]*cover/)
+    expect((await bot.tap('add')).text).toMatch(/^✅[\s\S]*cover\. \(no\)/)
   })
 })
 

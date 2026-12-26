@@ -1,6 +1,6 @@
 /** The part of telegram's bot api the bot uses, and what telegram sends it. */
 export interface Sender { id: number; language_code?: string }
-export interface FileRef { file_id: string; file_size?: number; mime_type?: string }
+export interface FileRef { file_id: string; file_size?: number; mime_type?: string; width?: number; height?: number }
 export interface Message {
   message_id: number
   from?: Sender

@@ -44,6 +44,9 @@ interface Row { id: string; person: number; message: number | null; state: strin
 
 export interface BotOptions { fetch?: typeof fetch; now?: () => Date }
 
+/** The longest side of a photo saved as a cover; the largest size is for reading small print. */
+const COVER_SIDE = 1000
+
 const LINK = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'’]/u
 
 function askedOf(message: Message): Asked {
@@ -52,11 +55,13 @@ function askedOf(message: Message): Asked {
   // the largest that fits: a receipt's small print has to be legible
   const image = [...(message.photo ?? [])].reverse().find((size) => (size.file_size ?? 0) <= MAX_FILE)
     ?? (message.document?.mime_type?.startsWith('image/') ? message.document : undefined)
+  const cover = [...(message.photo ?? [])].reverse().find((size) => Math.max(size.width ?? 0, size.height ?? 0) <= COVER_SIDE)
   const voice: FileRef | undefined = message.voice ?? message.audio
   return {
     text,
     link: LINK.exec(text)?.[0] ?? hidden ?? '',
     photo: image?.file_id ?? '',
+    cover: image ? (cover ?? image).file_id : '',
     ...(voice ? { voice: { file: voice.file_id, type: voice.mime_type ?? 'audio/ogg' } } : {}),
   }
 }
@@ -365,7 +370,7 @@ export function createBot(env: BotEnv, options: BotOptions = {}) {
       // what was sent first still counts: a recipe's text, a cover's photo. an answer to a question adds to it
       const waited = before !== null && !before.offer && !before.options
       const asked: Asked = before
-        ? { text: waited ? [before.asked.text, said.text].filter(Boolean).join('\n') : before.asked.text || said.text, link: said.link || before.asked.link, photo: said.photo || before.asked.photo, voice: before.asked.voice ?? said.voice }
+        ? { text: waited ? [before.asked.text, said.text].filter(Boolean).join('\n') : before.asked.text || said.text, link: said.link || before.asked.link, photo: said.photo || before.asked.photo, cover: said.photo ? said.cover : before.asked.cover, voice: before.asked.voice ?? said.voice }
         : said
       if (answered) {
         if (!(await move(answered.id, 'open', 'busy'))) return
@@ -411,10 +416,17 @@ export function createBot(env: BotEnv, options: BotOptions = {}) {
     let note = ''
     if (change.cover) {
       const bytes = first?.row?.id ? await tg.file(change.cover.photo, MAX_FILE) : null
+      let reason = bytes ? '' : 'the photo or the new row could not be had'
       const saved = bytes && (await app
         .send('POST', change.cover.path.replace('{id}', encodeURIComponent(first!.row!.id!)), { image: base64(bytes), contentType: imageType(bytes) })
-        .then(() => true, () => false))
-      if (!saved) note = `\n⚠️ ${t.noCover}`
+        .then(() => true, (error: AppError) => {
+          reason = error.message
+          return false
+        }))
+      if (!saved) {
+        console.error(`${change.app}: no cover saved: ${reason}`)
+        note = `\n⚠️ ${t.noCover} (${escape(reason)})`
+      }
     }
     return { html: `✅ ${change.app}, ${t.done}: ${escape(change.about)}${note}`, again: false }
   }

@@ -126,7 +126,7 @@ export const georgie: AppActions = {
               app: 'georgie',
               requests: [{ method: 'POST', path: '/books', body: book }],
               repeatable: true,
-              ...(asked.photo ? { cover: { path: '/books/{id}/cover', photo: asked.photo } } : {}),
+              ...(asked.photo ? { cover: { path: '/books/{id}/cover', photo: asked.cover || asked.photo } } : {}),
               about: title,
             },
           }

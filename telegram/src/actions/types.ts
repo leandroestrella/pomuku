@@ -15,6 +15,8 @@ export interface Asked {
   link: string
   /** Telegram's id of the photo sent with it. */
   photo: string
+  /** The same photo in a size fit for a book's cover: lighter for the app to take in. */
+  cover: string
   voice?: { file: string; type: string }
 }
 
