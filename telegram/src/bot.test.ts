@@ -68,6 +68,14 @@ describe('who and what it answers', () => {
     expect(vi.mocked(console.warn).mock.calls.flat().join()).not.toContain('hello')
   })
 
+  it('answers nobody when the list has a mistake, and logs what it is and who wrote', async () => {
+    bot.settings({ PEOPLE: '123456789' })
+    await bot.write('hello')
+    expect(bot.sent).toEqual([])
+    expect(vi.mocked(console.error).mock.calls.flat()).toEqual(['PEOPLE must be a list'])
+    expect(vi.mocked(console.warn).mock.calls.flat().join()).toContain(String(ME))
+  })
+
   it('says what the person can do, in the apps they have', async () => {
     bot.settings({ FLAX_URL: '', PEOPLE: JSON.stringify([{ telegram: ME, name: 'leandro', language: 'it', tokens: { georgie: 'pmt_g', flax: 'pmt_f' } }]) })
     const { text } = await bot.write('/start')

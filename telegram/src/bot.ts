@@ -56,7 +56,13 @@ function askedOf(message: Message): Asked {
 export function createBot(env: BotEnv, options: BotOptions = {}) {
   const request: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init))
   const now = options.now ?? (() => new Date())
-  const people = peopleOf(env.PEOPLE)
+  let people: Person[] = []
+  try {
+    people = peopleOf(env.PEOPLE)
+  } catch (error) {
+    // a list with a mistake lets nobody in, and the log says what's wrong with it
+    console.error((error as Error).message)
+  }
   const tg = telegram(env.TELEGRAM_TOKEN ?? '', request)
   const model = gemini(env.GEMINI_API_KEY, env.GEMINI_MODEL, request)
   const db = env.DB
