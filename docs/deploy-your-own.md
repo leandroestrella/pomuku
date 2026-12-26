@@ -222,6 +222,7 @@ everything above is the same for all of them. these are the differences:
 | every request fails with an error 500 | the tables aren't there: `npm run migrate` |
 | nothing reaches the sheet | the sheet isn't shared with the service account as an editor, one of the two apis isn't enabled, or `SHEET_ID` is wrong. `npx wrangler tail -c wrangler.local.jsonc` shows google's answer as you save something |
 | "the sync did not finish" in the sheet | `SYNC_URL` doesn't end in `/api/v1/sync`, or the two sync secrets differ |
+| something doesn't load, and the browser's console mentions a content security policy | the built page only loads from itself, google's sign-in and the backend it was built for. if the backend's address changed, build and upload again; anything else is let in under `csp` in `web/vite.config.ts` |
 | a `Validation` tab appears (`Sync problems` in cibetti) | it lists the cells the app couldn't take, and why. fix them and sync |
 
 ## afterwards

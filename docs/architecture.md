@@ -103,6 +103,7 @@ decided (5 november 2026): the api stays on its `workers.dev` address (`<app>.po
 - an allowlist of people per app, as the users tab does today
 - access tokens for machines: per app, read or write, named, revocable
 - every write is recorded in history with the person or token that made it
+- the sign-in is kept in the browser's storage, so the built page carries a content security policy: only the app's own scripts and google's run, and the page can talk only to its backend and what the app names. the build writes it as a tag in the page rather than a header of the host, so it works on any static host and names the backend the build is for
 - new sign-in methods (passkeys, an emailed link) are added once, in pomuku, and reach every app on its next update
 
 ## api and mcp

@@ -144,6 +144,12 @@ has the sync's rules.
 - **The pages:** `web/src/App.tsx`; the words, in English, Italiano and
   Español, in `web/src/strings.ts`; the colours in `web/src/index.css`; the
   mascot in `web/public/mascot.svg`.
+- **What the page loads from elsewhere:** the built page carries a content
+  security policy, so the browser refuses any script, image or request that
+  isn't the app's own, its backend's or Google sign-in's. Something new is let
+  in from `web/vite.config.ts`: `pomukuVite({ root: import.meta.dirname, csp:
+  { img: ['https:'], connect: ['https://api.example.com'] } })`. `npm run dev`
+  has no policy: check with `npm run build` and `npm run preview`.
 
 ## Commands
 

@@ -138,7 +138,8 @@ describe('the app it makes', () => {
 
   it('builds its web app and passes its tests', async () => {
     await npm('web', 'build')
-    expect(existsSync(join(app, 'web/dist/index.html'))).toBe(true)
+    // with a policy that lets in no script but its own and google's
+    expect(readFileSync(join(app, 'web/dist/index.html'), 'utf8')).toContain(`script-src 'self' https://accounts.google.com/gsi/client;`)
     expect(await npm('web', 'test')).toMatch(/Tests\s+\d+ passed/)
   }, 120_000)
 })

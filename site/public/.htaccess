@@ -12,6 +12,8 @@ Options -Indexes
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   # No other site may frame a page, no plugin may load, and nothing slipped into
   # a page can change where its relative links point.
+  # Where scripts, images and the rest may come from is said by the page itself,
+  # in a tag its build writes (see vite.config.ts); both apply.
   Header always set Content-Security-Policy "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
   Header always set Strict-Transport-Security "max-age=31536000"
   # index.html names the current build's files, so it's never kept; those files

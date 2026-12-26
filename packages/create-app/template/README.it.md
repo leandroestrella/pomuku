@@ -150,6 +150,12 @@ di pomuku descrive le regole della sincronizzazione.
 - **Le pagine:** `web/src/App.tsx`; le parole, in English, Italiano ed
   Español, in `web/src/strings.ts`; i colori in `web/src/index.css`; la
   mascotte in `web/public/mascot.svg`.
+- **Ciò che la pagina carica da altrove:** la pagina compilata porta una content
+  security policy, quindi il browser rifiuta ogni script, immagine o richiesta che
+  non sia dell'app, del suo backend o dell'accesso con Google. Qualcosa di nuovo si
+  ammette in `web/vite.config.ts`: `pomukuVite({ root: import.meta.dirname, csp:
+  { img: ['https:'], connect: ['https://api.example.com'] } })`. `npm run dev` non
+  ha nessuna policy: controlla con `npm run build` e `npm run preview`.
 
 ## Comandi
 

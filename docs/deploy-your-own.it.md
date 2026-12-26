@@ -224,6 +224,7 @@ le guide delle app sono in inglese.
 | ogni richiesta fallisce con un errore 500 | le tabelle non ci sono: `npm run migrate` |
 | al foglio non arriva niente | il foglio non è condiviso con l'account di servizio come editor, una delle due api non è abilitata, o `SHEET_ID` è sbagliato. `npx wrangler tail -c wrangler.local.jsonc` mostra la risposta di google mentre salvi qualcosa |
 | "the sync did not finish" nel foglio | `SYNC_URL` non finisce con `/api/v1/sync`, o i due segreti sono diversi |
+| qualcosa non si carica, e la console del browser parla di content security policy | la pagina compilata carica solo da sé stessa, dall'accesso di google e dal backend per cui è stata compilata. se l'indirizzo del backend è cambiato, compila e carica di nuovo; ogni altra cosa si ammette sotto `csp` in `web/vite.config.ts` |
 | compare una scheda `Validation` (`Sync problems` in cibetti) | elenca le celle che l'app non ha potuto prendere, e perché. correggile e sincronizza |
 
 ## dopo
