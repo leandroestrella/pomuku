@@ -48,6 +48,7 @@ the skin matters. these apps began with a google sheet as their only database, s
 - 🗄 a small backend with a sqlite database in the middle
 - 📄 two-way sync with a google sheet: the app writes to its database and the sheet catches up within a minute; bulk edits made in the sheet flow back in
 - 🤖 a rest api and an mcp endpoint per app, so an assistant or any other tool can read and act on it with its own access token
+- 💬 [a telegram bot](telegram/README.md) for all the apps at once: a message, a photo or a voice note becomes a book, an expense, a job application or a line on the shopping list
 - 🌍 english, italiano and español
 - 🏠 self-hostable: every app is a public repo you can clone and run on accounts of your own, for free: [deploy your own](docs/deploy-your-own.md) goes through it step by step
 

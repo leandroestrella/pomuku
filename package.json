@@ -12,13 +12,14 @@
     "packages/*",
     "examples/*",
     "examples/*/web",
-    "site"
+    "site",
+    "telegram"
   ],
   "scripts": {
     "build": "npm run build -w packages/i18n && npm run build -w packages/data && npm run build -w packages/server && npm run build -w packages/ui && npm run build -w packages/auth",
     "test": "vitest run",
     "typecheck": "npm run build && npm run typecheck --workspaces --if-present",
-    "lint": "oxlint packages examples site",
+    "lint": "oxlint packages examples site telegram",
     "release": "npm run build && npm run check:packages && npm test && changeset publish",
     "check:packages": "node scripts/check-packages.mjs",
     "changeset": "changeset",

@@ -230,6 +230,7 @@ everything above is the same for all of them. these are the differences:
 - **what it costs:** nothing, for a household. cloudflare's free plan allows 100,000 requests and 100,000 rows written a day, and a save writes about 10. past that, requests fail until midnight utc; nothing is charged.
 - **updating:** in a fork, merge the original's changes, then in `server/` run `npm install`, `npm run migrate` and `npm run deploy`, and in `web/` run `npm install`, build and upload. backend first. a new app moves to a new version of pomuku as its own readme says.
 - **a second copy to try things on:** repeat the steps with another sheet, another database and another settings file (`wrangler.dev.local.jsonc`, with its own `name`). a new app comes with that file and the commands for it (`npm run deploy:dev`).
+- **writing to it from telegram:** [the bot](../telegram/README.md) works with georgie, linkulino, flax and cibetti, whichever of them you have.
 - **leaving:** the sheet is a complete copy of your data, and stays yours. `npx wrangler delete -c wrangler.local.jsonc` takes the worker offline, `npx wrangler d1 delete my-app` deletes the database for good.
 
 **why there's no "deploy to cloudflare" button:** the button copies one folder of a repo and deploys it. an app is a backend and a web app that share code, and it doesn't work until the google side exists, so the button would save two commands and leave a copy without its web app.

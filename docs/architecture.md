@@ -113,6 +113,18 @@ decided (5 november 2026): the api stays on its `workers.dev` address (`<app>.po
 - an mcp endpoint per app, built with the official typescript sdk, exposing its reads and writes as tools and authorised with the app's access tokens; oauth later if clients need it
 - writes made by a token are logged under the token's name; deletes ask for confirmation; each token is rate-limited
 
+## the telegram bot
+
+[one bot](../telegram/README.md) feeds all the apps, instead of one bot per app: a person writes in one place, and the bot works out which app a message is for. it's a worker of its own, with a small database for what's waiting for an answer, and reaches the apps through the same api as any other client, so no app knows it exists.
+
+- **a language model reads, the bot acts.** the model gets the message and a list of actions, and answers which one and with what words. it's never given an app's rows and never writes: the bot finds the row, checks every value against what the app allows, and describes the change.
+- **every change waits for a tap**, including a line on the shopping list: a photo or a voice note can be misread, and one rule is easier to trust than a list of exceptions. what's shown is stored as the exact requests to send, so what was approved is what's made.
+- **a value can be changed without the model.** the ✏️ menu puts a new value among the action's arguments and runs it again, so the checks and the defaults that depend on it are the same as the first time. the model is asked only for a value written in a way the bot can't read ("the sunday before last"), and then only that value is taken from its answer.
+- **a tap counts once.** the row is claimed in the database before anything is sent, and additions carry a request id the app remembers, so telegram delivering twice, two quick taps or a lost answer never make two rows. the few requests an app can't recognise aren't offered again after a lost answer: the bot says it can't tell, and to check in the app.
+- **an access token per person and app**, so that the history says who, and one person can be let go.
+- **gemini's free tier**, as in the apps: no card, and photos and voice notes go to the same model as text, so there's no separate speech or receipt service. the cost is that google may use what's sent, which is why rows never are.
+- **a recipe is read by cibetti, not by the bot** (`POST /import/draft`): the import prompt and the reading of quantities stay in one place, used by its editor and by the bot alike.
+
 ## each app is its own service
 
 an app is one service: one backend, one database, one sheet, one deploy. its sign-in, sync and api come from pomuku as shared code, not as separate running services. splitting further (a sign-in service, a sync service, an image service) would add a network hop to every request, which is exactly the latency pomuku exists to remove, plus more deploys and more ways to fail. writing a feature once is achieved by sharing code; separating apps is achieved by separate services.
