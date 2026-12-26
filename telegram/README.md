@@ -73,7 +73,7 @@ npm run webhook -- https://pomuku-telegram.<account>.workers.dev
 npm run people
 ```
 
-it asks for each person's telegram id, name, language and access tokens, checks the tokens with the apps, and saves the list as the `PEOPLE` secret. a saved list can't be read back, so it's written whole each time: keep the access tokens in a password manager if you'll add people later.
+it asks for each person's telegram id, language, access tokens and name, checks the tokens with the apps, and saves the list as the `PEOPLE` secret. a saved list can't be read back, so it's written whole each time: keep the access tokens in a password manager if you'll add people later.
 
 - the telegram id is a number, not the @name. to find it, have the person write to the bot while `npx wrangler tail -c wrangler.local.jsonc` is running: it isn't answered yet, but their id shows there
 - the name is theirs as the apps have it: it says who paid and whose book it is

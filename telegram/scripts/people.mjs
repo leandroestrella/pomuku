@@ -39,20 +39,33 @@ async function tokenProblem(app, url, token) {
   return response.ok ? null : `${app} doesn't take it: ${(await response.json().catch(() => null))?.error ?? `HTTP ${response.status}`}`
 }
 
+/** The names the apps have, where a wrong one would matter: who pays, and whose book it is. */
+async function namesIn(tokens) {
+  const read = async (app, path, names) => {
+    const url = tokens[app] && urls.find(([one]) => one === app)?.[1]
+    const answer = url && (await fetch(`${url}/api/v1${path}`, { headers: { authorization: `bearer ${tokens[app]}` } }).then((response) => response.json()).catch(() => null))
+    return answer?.ok ? names(answer) : null
+  }
+  const paying = await read('linkulino', '/participants', ({ participants }) => participants.map((one) => one.name))
+  return paying ?? (await read('georgie', '/taxonomies', ({ taxonomies }) => taxonomies.users)) ?? []
+}
+
 const people = []
 do {
-  const telegram = Number(await until('telegram id (a number): ', {}, (answer) => (/^\d+$/.test(answer) ? null : 'it’s only digits')))
-  const name = await until('name, as the apps have it: ', {}, (answer) => (answer ? null : 'it can’t be empty'))
-  const language = await until(`language the bot answers in (${LANGUAGES.join(', ')}; empty for telegram’s): `, {}, (answer) =>
+  const telegram = Number(await until('telegram id (a number):', {}, (answer) => (/^\d+$/.test(answer) ? null : 'it’s only digits')))
+  const language = await until(`language the bot answers in (${LANGUAGES.join(', ')}; empty for telegram’s):`, {}, (answer) =>
     (!answer || LANGUAGES.includes(answer) ? null : `one of ${LANGUAGES.join(', ')}`))
   const tokens = {}
   for (const [app, url] of urls) {
-    const token = await until(`access token for ${app} (empty if they don’t use it): `, { hidden: true }, (answer) => tokenProblem(app, url, answer))
+    const token = await until(`access token for ${app} (empty if they don’t use it):`, { hidden: true }, (answer) => tokenProblem(app, url, answer))
     if (token) tokens[app] = token
     console.log(token ? `  ✅ ${app} takes it` : `  no ${app}`)
   }
+  const known = await namesIn(tokens)
+  const name = await until(`name, as the apps have it${known.length ? ` (${known.join(', ')})` : ''}:`, {}, (answer) =>
+    (!answer ? 'it can’t be empty' : known.length && !known.includes(answer) ? `the apps don't know that name: one of ${known.join(', ')}` : null))
   people.push({ telegram, name, ...(language ? { language } : {}), tokens })
-} while (/^y/i.test(await ask('someone else too? (y/n) ')))
+} while (/^y/i.test(await ask('someone else too? (y/n)')))
 
 const list = JSON.stringify(people)
 peopleOf(list) // the worker's own check

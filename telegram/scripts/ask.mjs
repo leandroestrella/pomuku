@@ -8,7 +8,9 @@ export function ask(question, { hidden = false } = {}) {
     // readline redraws the line as it's typed: its own writing goes nowhere, and this stands in for it
     const prompt = readline.createInterface({ input: process.stdin, output: new Writable({ write: (_chunk, _encoding, done) => done() }), terminal: true })
     let asking = true
-    const draw = () => asking && process.stdout.write(`\r\x1b[K${question}${hidden ? '•'.repeat(Math.min(prompt.line.length, 12)) : prompt.line}`)
+    // the question has a line of its own: only what's typed is drawn again, which a narrow window can't wrap
+    process.stdout.write(`${question}\n`)
+    const draw = () => asking && process.stdout.write(`\r\x1b[K> ${hidden ? '•'.repeat(Math.min(prompt.line.length, 12)) : prompt.line.slice(-60)}`)
     draw()
     process.stdin.on('keypress', draw)
     prompt.on('SIGINT', () => {

@@ -18,7 +18,7 @@ if (flag ? !['--check', '--off'].includes(flag) : !/^https:\/\/[^/]+$/.test(addr
   process.exit(1)
 }
 
-const token = process.env.TELEGRAM_TOKEN?.trim() || (await ask('paste the bot’s token, from BotFather, and press enter: ', { hidden: true }))
+const token = process.env.TELEGRAM_TOKEN?.trim() || (await ask('paste the bot’s token, from BotFather, and press enter:', { hidden: true }))
 
 async function telegram(method, params = {}) {
   // a failure's own words could repeat the address, and the address holds the token
