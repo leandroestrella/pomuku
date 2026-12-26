@@ -14,6 +14,8 @@ describe('the policy', () => {
     const text = policy({ api: 'https://my-app.someone.workers.dev' })
     expect(directive(text, 'script-src')).toEqual(["'self'", 'https://accounts.google.com/gsi/client'])
     expect(directive(text, 'connect-src')).toEqual(["'self'", 'https://my-app.someone.workers.dev', 'https://accounts.google.com/gsi/'])
+    // the signed-in person's picture
+    expect(directive(text, 'img-src')).toEqual(["'self'", 'data:', 'blob:', 'https://*.googleusercontent.com'])
     expect(directive(text, 'object-src')).toEqual(["'none'"])
     expect(directive(text, 'base-uri')).toEqual(["'self'"])
   })
@@ -30,7 +32,7 @@ describe('the policy', () => {
 
   it('adds what an app says it loads', () => {
     const text = policy({ img: ['https:'], connect: ['https://openlibrary.org'], wasm: true })
-    expect(directive(text, 'img-src')).toEqual(["'self'", 'data:', 'blob:', 'https:'])
+    expect(directive(text, 'img-src')).toContain('https:')
     expect(directive(text, 'connect-src')).toContain('https://openlibrary.org')
     expect(directive(text, 'script-src')).toContain("'wasm-unsafe-eval'")
     expect(text).not.toContain("'unsafe-eval'")

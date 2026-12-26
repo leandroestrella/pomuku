@@ -26,7 +26,8 @@ export function policy({ api = '', inline = [], signIn = true, script = [], styl
     'script-src': ["'self'", ...inline.map(hash), ...(wasm ? ["'wasm-unsafe-eval'"] : []), ...google('client'), ...script],
     // inline styles are let through: react components, diagrams and google's button all set them
     'style-src': ["'self'", "'unsafe-inline'", ...google('style'), ...style],
-    'img-src': ["'self'", 'data:', 'blob:', ...img],
+    // the sign-in bar shows the person's google picture
+    'img-src': ["'self'", 'data:', 'blob:', ...(signIn ? ['https://*.googleusercontent.com'] : []), ...img],
     'font-src': ["'self'", 'data:', ...font],
     'connect-src': ["'self'", ...(api ? [new URL(api).origin] : []), ...google(''), ...connect],
     'frame-src': signIn || frame.length ? [...google(''), ...frame] : ["'none'"],
