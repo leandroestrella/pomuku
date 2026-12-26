@@ -19,3 +19,7 @@ CLAUDE.md
 
 # local settings for coding assistants
 .claude/
+
+# a worker's own settings, and its secrets for running it on this computer
+wrangler*.local.jsonc
+.dev.vars

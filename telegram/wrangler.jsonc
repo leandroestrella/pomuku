@@ -1,0 +1,37 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "pomuku-telegram",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-09-01",
+  // lets the bot call the apps' workers by their address: without it cloudflare
+  // refuses a worker that calls another one on the same account (error 1042)
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  // keeps each request's outcome in the dashboard's logs; the bot never logs what a message says
+  "observability": { "enabled": true },
+  // every value below is per-instance: fill in your own in wrangler.local.jsonc (see README.md)
+  "vars": {
+    // each app's address, with no /api/v1 and no slash at the end; leave empty the apps you don't have
+    "GEORGIE_URL": "",
+    "LINKULINO_URL": "",
+    "FLAX_URL": "",
+    "CIBETTI_URL": "",
+    // decides what day "today" and "yesterday" are
+    "TIME_ZONE": "Europe/Rome",
+    // the model asked first; empty for the default
+    "GEMINI_MODEL": ""
+  },
+  // three secrets, set with `wrangler secret put`, never written here:
+  //   TELEGRAM_TOKEN  the bot's token, from BotFather
+  //   GEMINI_API_KEY  a google ai studio key
+  //   PEOPLE          who may use the bot, and their access token for each app, as json
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pomuku-telegram",
+      // from `npx wrangler d1 create pomuku-telegram`
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

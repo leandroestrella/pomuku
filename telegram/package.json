@@ -1,0 +1,15 @@
+{
+  "name": "pomuku-telegram",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "a telegram bot for the apps on pomuku: it takes a message, a photo or a voice note, and does what it asks in the right app",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev -c wrangler.local.jsonc",
+    "deploy": "wrangler deploy -c wrangler.local.jsonc",
+    "migrate": "wrangler d1 migrations apply DB --remote -c wrangler.local.jsonc",
+    "webhook": "node scripts/webhook.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

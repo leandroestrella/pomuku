@@ -48,6 +48,7 @@ la buccia conta. queste app sono nate con un foglio google come unico database, 
 - 🗄 un piccolo backend con un database sqlite in mezzo
 - 📄 sincronizzazione nei due sensi con un foglio google: l'app scrive nel suo database e il foglio si aggiorna entro un minuto; le modifiche in blocco fatte nel foglio rientrano
 - 🤖 un'api rest e un endpoint mcp per app, così un assistente o qualsiasi altro strumento può leggerla e agire con un proprio token di accesso
+- 💬 [un bot telegram](telegram/README.md) per tutte le app insieme: un messaggio, una foto o un vocale diventa un libro, una spesa, una candidatura o una riga della lista della spesa
 - 🌍 english, italiano ed español
 - 🏠 installabile in proprio: ogni app è un repo pubblico da clonare e far girare sui tuoi account, gratis: [installane una tua](docs/deploy-your-own.it.md) lo spiega passo per passo
 

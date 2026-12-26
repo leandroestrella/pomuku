@@ -48,6 +48,7 @@ la cáscara importa. estas apps nacieron con una hoja de google como única base
 - 🗄 un backend chico con una base sqlite en el medio
 - 📄 sincronización en los dos sentidos con una hoja de google: la app escribe en su base y la hoja se pone al día en menos de un minuto; los cambios en bloque hechos en la hoja vuelven a entrar
 - 🤖 una api rest y un endpoint mcp por app, para que un asistente o cualquier otra herramienta pueda leerla y actuar con su propio token de acceso
+- 💬 [un bot de telegram](telegram/README.md) para todas las apps a la vez: un mensaje, una foto o una nota de voz se convierte en un libro, un gasto, una candidatura o una línea de la lista de la compra
 - 🌍 english, italiano y español
 - 🏠 para instalar por cuenta propia: cada app es un repo público que puedes clonar y hacer funcionar en tus propias cuentas, gratis: [instala la tuya](docs/deploy-your-own.es.md) lo explica paso a paso
 

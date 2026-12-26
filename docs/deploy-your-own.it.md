@@ -232,6 +232,7 @@ le guide delle app sono in inglese.
 - **quanto costa:** niente, per una casa. il piano gratuito di cloudflare permette 100.000 richieste e 100.000 righe scritte al giorno, e un salvataggio ne scrive circa 10. oltre, le richieste falliscono fino a mezzanotte utc; non viene addebitato niente.
 - **aggiornare:** in un fork, unisci le modifiche dell'originale, poi in `server/` esegui `npm install`, `npm run migrate` e `npm run deploy`, e in `web/` `npm install`, build e caricamento. prima il backend. un'app nuova passa a una nuova versione di pomuku come dice il suo readme.
 - **una seconda copia per fare prove:** ripeti i passi con un altro foglio, un altro database e un altro file di impostazioni (`wrangler.dev.local.jsonc`, con un `name` suo). un'app nuova ha già quel file e i suoi comandi (`npm run deploy:dev`).
+- **scriverle da telegram:** [il bot](../telegram/README.md) funziona con georgie, linkulino, flax e cibetti, quelle che hai.
 - **andarsene:** il foglio è una copia completa dei tuoi dati, e resta tuo. `npx wrangler delete -c wrangler.local.jsonc` toglie il worker dalla rete, `npx wrangler d1 delete my-app` cancella il database per sempre.
 
 **perché non c'è un pulsante "deploy to cloudflare":** il pulsante copia una cartella di un repo e la mette online. un'app è un backend e una web app che condividono codice, e non funziona finché non c'è la parte di google: il pulsante farebbe risparmiare due comandi e lascerebbe una copia senza la sua web app.
