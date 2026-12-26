@@ -49,7 +49,7 @@ the skin matters. these apps began with a google sheet as their only database, s
 - 📄 two-way sync with a google sheet: the app writes to its database and the sheet catches up within a minute; bulk edits made in the sheet flow back in
 - 🤖 a rest api and an mcp endpoint per app, so an assistant or any other tool can read and act on it with its own access token
 - 🌍 english, italiano and español
-- 🏠 self-hostable: every app is a public repo you can clone and run on ordinary shared hosting
+- 🏠 self-hostable: every app is a public repo you can clone and run on accounts of your own, for free: [deploy your own](docs/deploy-your-own.md) goes through it step by step
 
 ## starting a new app
 
@@ -57,7 +57,7 @@ the skin matters. these apps began with a google sheet as their only database, s
 npm create @lndrstrll/pomuku my-app
 ```
 
-makes a new app's repo with everything working from the first commit: its backend with a schema, migrations and tests, a web app on the shared packages, the sheet's sync script, readmes in english, italiano and español, and the settings of a dev and a production instance in files git ignores. [packages/create-app](packages/create-app/README.md) says what's in it.
+makes a new app's repo with everything working from the first commit: its backend with a schema, migrations and tests, a web app on the shared packages, the sheet's sync script, readmes in english, italiano and español, and the settings of a dev and a production instance in files git ignores. [packages/create-app](packages/create-app/README.md) says what's in it, and [deploy your own](docs/deploy-your-own.md) how to put it online.
 
 ## in one sentence
 

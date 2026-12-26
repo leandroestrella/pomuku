@@ -49,6 +49,11 @@ all'app:
 `server/wrangler.jsonc` resta nel repository con ogni valore vuoto: è da lì che
 copia chi clona, ed è quello che leggono i test e `npm run build`.
 
+I passi qui sotto sono per chi l'ha già fatto. La guida di pomuku,
+[installane una tua](https://github.com/leandroestrella/pomuku/blob/master/docs/deploy-your-own.it.md),
+passa per ogni pagina e ogni clic, per una sola istanza, e dice cosa controllare
+dopo ogni passo.
+
 ### 1. Cloudflare
 
 Serve un account Cloudflare; basta il piano gratuito.
@@ -98,8 +103,10 @@ Ogni deploy stampa l'indirizzo del worker. Poi costruisci la web app con
 
 Crea due fogli, una copia dev e quello vero, ognuno con una scheda `Items`
 (intestazioni `ID`, `Name`, `Note`, `Done`, `Archived`) e una scheda `Users`
-(`Email`, `Name`, `Language`, `Role`). Le colonne si trovano per intestazione,
-quindi possono stare in qualsiasi ordine, e altre colonne possono stare accanto.
+(`Email`, `Name`, `Language`, `Role`); in un foglio vuoto le crea l'app da sola,
+`Users` con il tuo primo accesso e `Items` con il primo elemento salvato. Le
+colonne si trovano per intestazione, quindi possono stare in qualsiasi ordine, e
+altre colonne possono stare accanto.
 Poi, per ciascuno:
 
 1. **Un service account.** In Google Cloud, un progetto con la **Google Sheets

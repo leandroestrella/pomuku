@@ -49,7 +49,7 @@ la buccia conta. queste app sono nate con un foglio google come unico database, 
 - 📄 sincronizzazione nei due sensi con un foglio google: l'app scrive nel suo database e il foglio si aggiorna entro un minuto; le modifiche in blocco fatte nel foglio rientrano
 - 🤖 un'api rest e un endpoint mcp per app, così un assistente o qualsiasi altro strumento può leggerla e agire con un proprio token di accesso
 - 🌍 english, italiano ed español
-- 🏠 installabile in proprio: ogni app è un repo pubblico da clonare e far girare su un normale hosting condiviso
+- 🏠 installabile in proprio: ogni app è un repo pubblico da clonare e far girare sui tuoi account, gratis: [installane una tua](docs/deploy-your-own.it.md) lo spiega passo per passo
 
 ## iniziare una nuova app
 
@@ -57,7 +57,7 @@ la buccia conta. queste app sono nate con un foglio google come unico database, 
 npm create @lndrstrll/pomuku mia-app
 ```
 
-crea il repo di una nuova app con tutto funzionante dal primo commit: il backend con uno schema, le migrazioni e i test, una web app sui pacchetti condivisi, lo script di sincronizzazione del foglio, i readme in english, italiano e español, e le impostazioni di un'istanza dev e di una di produzione in file che git ignora. [packages/create-app](packages/create-app/README.md) dice cosa contiene.
+crea il repo di una nuova app con tutto funzionante dal primo commit: il backend con uno schema, le migrazioni e i test, una web app sui pacchetti condivisi, lo script di sincronizzazione del foglio, i readme in english, italiano e español, e le impostazioni di un'istanza dev e di una di produzione in file che git ignora. [packages/create-app](packages/create-app/README.md) dice cosa contiene, e [installane una tua](docs/deploy-your-own.it.md) come metterla online.
 
 ## in una frase
 

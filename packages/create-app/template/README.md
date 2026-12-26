@@ -47,6 +47,11 @@ settings live in files git ignores, which were made with the app:
 `server/wrangler.jsonc` stays committed with every value blank: it's what a
 clone copies from, and what the tests and `npm run build` read.
 
+The steps below are for someone who has done this before. pomuku's
+[deploy your own](https://github.com/leandroestrella/pomuku/blob/master/docs/deploy-your-own.md)
+guide goes through every page and click, for one instance, and says what to check
+after each step.
+
 ### 1. Cloudflare
 
 You need a Cloudflare account; the free plan is enough.
@@ -96,7 +101,8 @@ Each deploy prints the worker's address. Then build the web app with
 
 Make two spreadsheets, a dev copy and the real one, each with an `Items` tab
 (headers `ID`, `Name`, `Note`, `Done`, `Archived`) and a `Users` tab (`Email`,
-`Name`, `Language`, `Role`). Columns are found by header, so they can be in any
+`Name`, `Language`, `Role`); in a blank one the app makes them itself, `Users`
+with your first sign-in and `Items` with the first item saved. Columns are found by header, so they can be in any
 order, and other columns can sit next to them. Then, for each:
 
 1. **A service account.** In Google Cloud, a project with the **Google Sheets
