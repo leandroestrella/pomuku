@@ -1,6 +1,6 @@
 /** linkulino, the shared expenses: add, change and remove one, of the household or of a trip. */
-import { card, choice, date, day, match, money, num, number, object, oneOf, plain, shortDay, str, text, theOne, type Line } from './common.ts'
-import type { AppActions, Kit, Outcome } from './types.ts'
+import { card, choice, choiceField, date, dateField, day, match, money, num, number, object, oneOf, plain, shortDay, str, text, theOne, type Line } from './common.ts'
+import type { AppActions, Field, Kit, Outcome } from './types.ts'
 
 interface Expense {
   id: string
@@ -50,6 +50,22 @@ export const linkulino: AppActions = {
     const shareSaid = (value: unknown) => {
       const said = num(value)
       return said !== null && said >= 0 && said <= 100 ? said : null
+    }
+
+    /** What can be changed with a tap. An expense taken off its trip is said differently from one that never had one. */
+    const fieldsOf = (kit: Kit, noTrip: string): Field[] => {
+      const { t } = kit
+      const shares = a && b ? [{ label: '50 / 50', value: 50 }, { label: t.allOf(a), value: 100 }, { label: t.allOf(b), value: 0 }] : []
+      return [
+        { key: 'amount', label: t.amount, type: 'number' },
+        dateField(kit, t.date),
+        ...(a ? [{ key: 'share', label: t.split, type: 'number' as const, options: shares, question: t.shareOf(a) }] : []),
+        choiceField('payer', t.payer, names),
+        choiceField('category', t.category, categoryNames),
+        choiceField('trip', t.trip, tripNames, { label: t.household, value: noTrip }),
+        { key: 'description', label: t.description, type: 'text' },
+        { key: 'notes', label: t.notes, type: 'text' },
+      ]
     }
 
     const label = (kit: Kit) => (expense: Expense) =>
@@ -123,6 +139,7 @@ export const linkulino: AppActions = {
               [t.payer, payer], [t.split, split(splitA)], [t.trip, trip?.name], [t.notes, expense.notes],
             ]),
             verb: 'add',
+            fields: fieldsOf(kit, ''),
             change: {
               app: 'linkulino',
               requests: [{ method: 'POST', path: '/expenses', body: expense }],
@@ -180,6 +197,7 @@ export const linkulino: AppActions = {
           return {
             offer: card('linkulino', t.changeExpense, [['🧾', label(kit)(expense)], ...lines]),
             verb: 'change',
+            fields: fieldsOf(kit, HOUSEHOLD),
             change: {
               app: 'linkulino',
               requests: [{ method: 'PATCH', path: `/expenses/${encodeURIComponent(expense.id)}`, body: { rev: expense.rev, ...changed } }],

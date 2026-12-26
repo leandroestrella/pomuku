@@ -1,6 +1,6 @@
 /** flax, the job applications: draft one from a job's link, and change one's status. */
-import { card, choice, list, match, object, oneOf, str, text, theOne } from './common.ts'
-import type { AppActions } from './types.ts'
+import { card, choice, choiceField, list, match, object, oneOf, str, text, texts, theOne } from './common.ts'
+import type { AppActions, Kit } from './types.ts'
 
 const STATUSES = ['Draft', 'Applied', 'Screening', 'Interviewing', 'Final / Offer', 'Rejected', 'Withdrawn', 'Ghosted']
 const ENDED = ['Rejected', 'Withdrawn', 'Ghosted']
@@ -10,6 +10,9 @@ const LANGUAGES = ['en', 'it', 'es']
 
 interface Application { id: string; rev: number; status: string | null; company: string; role: string; appliedAt: string | null; urlPrimary: string | null; urlSecondary: string | null; updatedAt: string }
 interface Posting { found: boolean; title: string; company: string; location: string; workMode: string; employmentType: string; description: string }
+
+/** What a posting's page gave, kept so that correcting the draft doesn't read it again. */
+interface Memo { link: string; facts: Record<string, unknown> }
 
 const named = (one: Application) => `${one.company} — ${one.role}`
 /** A link as it's compared: no tracking, no slash at the end. */
@@ -31,6 +34,24 @@ const FACTS = {
   },
 }
 
+/** What a posting's page says of the job: nothing when it can't be read. */
+async function factsOf(link: string, kit: Kit): Promise<Record<string, unknown>> {
+  const { postings } = await kit.app.send<{ postings: Posting[] }>('POST', '/postings', { urls: [link] })
+  const posting = postings[0]
+  if (!posting?.found) return {}
+  // the posting is public; with no answer from the model, what the page itself states is enough to go on
+  const read = await kit.read(READ, JSON.stringify({ ...posting, description: posting.description.slice(0, 12_000) }), FACTS).catch(() => ({}) as Record<string, unknown>)
+  return {
+    company: posting.company.trim() || read.company,
+    role: posting.title.trim() || read.role,
+    location: posting.location.trim() || read.location,
+    workMode: oneOf(posting.workMode, WORK_MODES) || read.workMode,
+    contractType: oneOf(posting.employmentType, CONTRACTS) || read.contractType,
+    language: read.language,
+    tags: read.tags,
+  }
+}
+
 export const flax: AppActions = {
   name: 'flax',
   load: async () => [
@@ -41,31 +62,36 @@ export const flax: AppActions = {
         link: text('the posting’s address'),
         company: text('the company, only if they say it'),
         role: text('the job title, only if they say it'),
+        location: text('where the job is based, only if they say it'),
+        workMode: choice('only if they say it', WORK_MODES),
+        contractType: choice('only if they say it', CONTRACTS),
+        language: choice('the language of the application, only if they say it', LANGUAGES),
+        tags: texts('short keywords, only if they say them'),
       }),
       run: async (args, kit) => {
         const { t } = kit
         const link = /^https?:\/\//i.test(str(args.link)) ? str(args.link) : kit.asked.link
         if (!link) return { ask: t.jobLink }
-        const { postings } = await kit.app.send<{ postings: Posting[] }>('POST', '/postings', { urls: [link] })
-        const posting = postings[0]
-        // the posting is public; with no answer from the model, what the page itself states is enough to go on
-        const read = posting?.found
-          ? await kit.read(READ, JSON.stringify({ ...posting, description: posting.description.slice(0, 12_000) }), FACTS).catch(() => ({}) as Record<string, unknown>)
-          : {}
-        const company = str(args.company) || posting?.company.trim() || str(read.company)
-        const role = str(args.role) || posting?.title.trim() || str(read.role)
-        if (!company || !role) return { ask: t.jobUnreadable }
+        const known = kit.memo as Memo | undefined
+        const memo: Memo = known?.link === link ? known : { link, facts: await factsOf(link, kit) }
+        // what the person says goes before what the page says; an empty value they chose is a value
+        const value = (key: string) => (key in args ? str(args[key]) : str(memo.facts[key]))
+        const company = value('company') || str(memo.facts.company)
+        const role = value('role') || str(memo.facts.role)
+        if (!company || !role) return { ask: t.jobUnreadable, memo }
+        const tags = 'tags' in args ? args.tags : memo.facts.tags
         const application = {
           status: 'Draft',
           company,
           role,
           urlPrimary: link,
-          location: posting?.location.trim() || str(read.location) || null,
-          workMode: oneOf(posting?.workMode, WORK_MODES) || oneOf(read.workMode, WORK_MODES) || null,
-          contractType: oneOf(posting?.employmentType, CONTRACTS) || oneOf(read.contractType, CONTRACTS) || null,
-          language: oneOf(read.language, LANGUAGES) || null,
-          tags: list(read.tags).map((tag) => tag.toLowerCase()).slice(0, 6),
+          location: value('location') || null,
+          workMode: oneOf(value('workMode'), WORK_MODES) || null,
+          contractType: oneOf(value('contractType'), CONTRACTS) || null,
+          language: oneOf(value('language'), LANGUAGES) || null,
+          tags: (typeof tags === 'string' ? tags.split(',') : list(tags)).map((tag) => tag.trim().toLowerCase()).filter(Boolean).slice(0, 6),
         }
+        const none = { label: t.none, value: '' }
         const { rows } = await kit.app.get<{ rows: Application[] }>('/applications')
         const twin = rows.find((one) => [one.urlPrimary, one.urlSecondary].some((url) => url && bare(url) === bare(link)))
         return {
@@ -74,6 +100,12 @@ export const flax: AppActions = {
             [t.contractType, application.contractType], [t.language, application.language], [t.tags, application.tags.join(', ')], [t.link, link],
           ], twin ? [t.haveApplication(`${named(twin)} (${twin.status ?? '—'})`)] : []),
           verb: 'add',
+          memo,
+          fields: [
+            { key: 'company', label: t.company, type: 'text' }, { key: 'role', label: t.role, type: 'text' }, { key: 'location', label: t.location, type: 'text' },
+            choiceField('workMode', t.workMode, WORK_MODES, none), choiceField('contractType', t.contractType, CONTRACTS, none),
+            choiceField('language', t.language, LANGUAGES), { key: 'tags', label: t.tags, type: 'text' },
+          ],
           change: { app: 'flax', requests: [{ method: 'POST', path: '/tracker', body: application }], repeatable: true, about: `${company} — ${role}` },
         }
       },
@@ -99,6 +131,7 @@ export const flax: AppActions = {
           return {
             offer: card('flax', t.changeStatus, [['🏢', named(one)], [t.status, `${one.status ?? '—'} → ${status}`], [t.reason, reason]]),
             verb: 'change',
+            fields: [choiceField('status', t.status, STATUSES), ...(ENDED.includes(status) ? [{ key: 'reason', label: t.reason, type: 'text' as const }] : [])],
             change: {
               app: 'flax',
               requests: [{

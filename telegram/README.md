@@ -11,7 +11,7 @@ one bot for every app: write to it, send it a photo or a voice note, and it does
 
 write as you would to a person, in english, italian or spanish: "lent dune to ada", "pizza 18,50 ieri", "se acabó la leche". several things in one message are fine.
 
-**nothing changes without your tap.** the bot shows each change first, with a button to go ahead and one to drop it. to correct it, reply to its message in plain words ("no, 21 euro"). a change nobody taps is forgotten after a week. reading is answered at once.
+**nothing changes without your tap.** the bot shows each change first, with a button to go ahead and one to drop it. to correct it, tap ✏️ and pick the value to change (an expense's date, how it's split, its trip…), or reply to its message in plain words ("no, 21 euro"). a change nobody taps is forgotten after a week. reading is answered at once.
 
 ## setting it up
 
@@ -101,6 +101,6 @@ someone who takes over your telegram account can do through the bot what you can
 
 ## working on it
 
-`src/bot.ts` is what happens to a message and to a tap; `src/actions/` has a file per app. a new action is an entry in its app's list: a description for the model, its parameters, and a `run` that answers, asks, or describes a change; it never writes. a new app is a new file there, its name and address in `src/settings.ts`, and its line in `src/words.ts`.
+`src/bot.ts` is what happens to a message and to a tap; `src/actions/` has a file per app. a new action is an entry in its app's list: a description for the model, its parameters, and a `run` that answers, asks, or describes a change; it never writes. a change lists its `fields`, the values the ✏️ menu can change: each names the parameter it comes from, and `run` is simply called again with the new one. a new app is a new file there, its name and address in `src/settings.ts`, and its line in `src/words.ts`.
 
 `npm test` at the repo's root runs its tests, against a pretend telegram, model and apps. to try it for real without touching your data, deploy a second copy from a `wrangler.dev.local.jsonc` (its own `name` and database, and the development copies of the apps) with a second bot: telegram sends a bot's messages to one address only.

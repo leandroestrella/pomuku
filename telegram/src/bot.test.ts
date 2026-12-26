@@ -188,6 +188,92 @@ describe('a change', () => {
   })
 })
 
+describe('changing one value', () => {
+  const pizza = ['linkulino_add_expense', { amount: 18.5, description: 'pizza', category: 'Cibo' }] as [string, object]
+  const labels = () => bot.last().buttons.map(({ text }) => text)
+  const answer = (text: string, calls: [string, object][] = []) => bot.write({ text, reply_to_message: { message_id: bot.last().message } }, calls)
+
+  it('goes through buttons, in the same message, without the model', async () => {
+    const shown = await bot.write('pizza 18.5', [pizza])
+    expect(shown.text).toContain('Tap ✏️')
+    await bot.tap('value')
+    expect(labels()).toEqual(['amount', 'date', 'split', 'paid by', 'category', 'trip', 'what', 'notes', '‹ back'])
+    await bot.tap('date')
+    expect(labels().slice(0, 3)).toEqual(['Sat 26 Dec', 'Fri 25 Dec', 'Thu 24 Dec'])
+    await bot.tap('24 Dec')
+    await bot.tap('value')
+    await bot.tap('split')
+    expect(labels()).toEqual(['50 / 50', 'all maria', 'all leandro', '⌨️ write it', '‹ back'])
+    expect((await bot.tap('all maria')).text).toMatch(/24 Dec 2026[\s\S]*maria 100% · leandro 0%/)
+    expect(new Set(bot.sent.map(({ message }) => message)).size).toBe(1)
+    expect(bot.model.asked).toHaveLength(1)
+    expect(bot.written()).toEqual([])
+    await bot.tap('add')
+    expect(bot.written()[0]!.body).toMatchObject({ amount: 18.5, date: '2026-12-24', splitA: 100, splitB: 0, category: 'Cibo' })
+    expect(await bot.kept()).toEqual([])
+  })
+
+  it('takes a written value, and shows the proposal again below', async () => {
+    const shown = await bot.write('pizza 18.5', [pizza])
+    await bot.tap('value')
+    await bot.tap('amount')
+    expect(bot.last()).toMatchObject({ text: 'New value for “amount”?', reply: true })
+    expect((await answer('21,40 €')).text).toContain('€21.40')
+    await bot.tap('value')
+    await bot.tap('split')
+    await bot.tap('write')
+    expect(bot.last().text).toContain('maria’s, in percent')
+    expect((await answer('70')).text).toContain('maria 70% · leandro 30%')
+    expect(bot.model.asked).toHaveLength(1)
+    expect((await bot.tap('add', shown)).text).toContain('already answered')
+    await bot.tap('add', bot.sent.filter(({ text }) => text.includes('70%')).at(-1))
+    expect(bot.written()).toHaveLength(1)
+    expect(bot.written()[0]!.body).toMatchObject({ amount: 21.4, splitA: 70, splitB: 30 })
+  })
+
+  it('has the model read a value written another way, and takes nothing else from it', async () => {
+    await bot.write('pizza 18.5', [pizza])
+    await bot.tap('value')
+    await bot.tap('date')
+    await bot.tap('write')
+    const { text } = await answer('the sunday before last', [['linkulino_add_expense', { amount: 999, description: 'other', date: '2026-12-13' }]])
+    expect(text).toMatch(/pizza[\s\S]*€18\.50[\s\S]*13 Dec 2026/)
+  })
+
+  it('keeps the proposal when a value cannot be made out, or makes no sense', async () => {
+    const shown = await bot.write('pizza 18.5', [pizza])
+    await bot.tap('value')
+    await bot.tap('amount')
+    const question = bot.last()
+    expect((await answer('dunno', [pizza].map(([name]) => [name, {}]))).text).toContain('nothing changed')
+    expect((await bot.write({ text: '-3', reply_to_message: { message_id: question.message } })).text).toContain('How much')
+    await bot.tap('add', shown)
+    expect(bot.written()[0]!.body.amount).toBe(18.5)
+    expect((await bot.write({ text: '5', reply_to_message: { message_id: question.message } })).text).toContain('already answered')
+    expect(bot.written()).toHaveLength(1)
+  })
+
+  it('goes back without changing anything, and belongs to who asked for it', async () => {
+    const shown = await bot.write('pizza 18.5', [pizza])
+    await bot.tap('value')
+    await bot.tap('category')
+    expect(labels()).toEqual(['Cibo', 'Trasporti', '‹ back'])
+    await bot.tap('back')
+    const back = await bot.tap('back')
+    expect([back.text, labels()]).toEqual([shown.text, shown.buttons.map(({ text }) => text)])
+  })
+
+  it('works on a change of a saved expense, on the same one', async () => {
+    await bot.write('pizza was 20', [['linkulino_change_expense', { find: 'pizza', amount: 20 }]])
+    await bot.tap('€18.50')
+    await bot.tap('value')
+    await bot.tap('trip')
+    await bot.tap('København')
+    await bot.tap('change')
+    expect(bot.written()).toMatchObject([{ path: '/expenses/e1', body: { rev: 4, amount: 20, trip: 'kbh' } }])
+  })
+})
+
 describe('photos, voice notes and questions', () => {
   it('hands the model a photo and a voice note', async () => {
     bot.files = Object.assign(bot.files, { big: new Uint8Array([0xff, 0xd8]), v: new Uint8Array([7]) })
@@ -281,11 +367,15 @@ describe('flax', () => {
     bot.apps['flax POST /postings'] = { postings: [posting] }
     bot.model.text = JSON.stringify({ company: 'Cobalt', role: 'ignored', language: 'en', tags: ['SQL', 'data'] })
     await bot.write('draft https://jobs.example/da.', [['flax_draft_application', {}]])
+    await bot.tap('value')
+    await bot.tap('work mode')
+    await bot.tap('Remote')
     await bot.tap('add')
+    // the page is read once, whatever is changed afterwards
     expect(bot.written().map(({ path }) => path)).toEqual(['/postings', '/tracker'])
     expect(bot.written()[0]!.body).toEqual({ urls: ['https://jobs.example/da'] })
     expect(bot.written()[1]!.body).toEqual({
-      status: 'Draft', company: 'Cobalt', role: 'Data Analyst', urlPrimary: 'https://jobs.example/da', location: 'Turin', workMode: 'Hybrid', contractType: 'Full-time', language: 'en', tags: ['sql', 'data'],
+      status: 'Draft', company: 'Cobalt', role: 'Data Analyst', urlPrimary: 'https://jobs.example/da', location: 'Turin', workMode: 'Remote', contractType: 'Full-time', language: 'en', tags: ['sql', 'data'],
     })
   })
 
@@ -331,8 +421,13 @@ describe('cibetti', () => {
     const question = await bot.write('Pesto: basilico…', [['cibetti_add_recipe', {}]])
     expect(question.text).toContain('How many servings')
     await bot.write({ text: '4', reply_to_message: { message_id: question.message } }, [['cibetti_add_recipe', { servings: 4 }]])
+    await bot.tap('value')
+    await bot.tap('title')
+    await bot.write({ text: 'Pesto di Ada', reply_to_message: { message_id: bot.last().message } })
     await bot.tap('add')
-    expect(bot.written().at(-1)).toMatchObject({ path: '/cookbook', body: { recipe: { title: 'Pesto', servings: 4 } } })
+    // the recipe is read once, whatever is changed afterwards
+    expect(bot.written().map(({ path }) => path)).toEqual(['/import/draft', '/cookbook'])
+    expect(bot.written().at(-1)).toMatchObject({ path: '/cookbook', body: { recipe: { title: 'Pesto di Ada', servings: 4 } } })
   })
 
   it('asks for the text when the page cannot be read, and passes on any other trouble', async () => {

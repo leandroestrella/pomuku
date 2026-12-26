@@ -28,6 +28,8 @@ export interface Kit {
   t: Words
   /** The id of the row tapped, when several fitted. */
   picked: string
+  /** What this action noted down the last time it ran on the same request: a page already read, so it isn't read again. */
+  memo: unknown
   /** Has the model read a text into the shape given. */
   read: (system: string, text: string, schema: JsonSchema) => Promise<Record<string, unknown>>
 }
@@ -46,14 +48,27 @@ export interface Change {
   about: string
 }
 
+/** A value of a proposal that can be changed on its own, by naming the argument it comes from. */
+export interface Field {
+  key: string
+  label: string
+  type: 'text' | 'number' | 'date'
+  /** Values to choose from with a tap; another can always be written, unless `closed`. */
+  options?: { label: string; value: string | number }[]
+  closed?: boolean
+  /** Asked when it's to be written, where the label alone wouldn't do. */
+  question?: string
+}
+
 export type Verb = 'add' | 'change' | 'remove'
 
 /** Texts are telegram's html, with whatever came from outside escaped. */
-export type Outcome =
+export type Outcome = { memo?: unknown } & (
   | { say: string }
   | { ask: string }
   | { choose: string; options: { id: string; label: string }[] }
-  | { offer: string; verb: Verb; change: Change }
+  | { offer: string; verb: Verb; change: Change; fields?: Field[] }
+)
 
 export interface Action {
   name: string

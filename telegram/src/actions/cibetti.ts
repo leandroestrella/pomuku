@@ -11,6 +11,20 @@ interface Grocery { id: string; rev: number; item: string; qty: number | null; u
 interface Ingredient { id: string; name: string; nameIt: string | null; nameEs: string | null; aliases: string[] | null; archived: boolean | null }
 interface Recipe { title: string; servings: number | null; course: string; ingredients: { item: string }[]; steps: unknown[] }
 
+/** A recipe already read, kept so that changing its title or servings doesn't read it again. */
+interface Memo { source: string; recipe: Recipe | null }
+
+/** The recipe a link or a text holds, read by cibetti itself; null when there's none, or the page can't be read. */
+const recipeOf = (link: string, words: string, kit: Kit): Promise<Recipe | null> =>
+  kit.app.send<{ recipe: Recipe | null }>('POST', '/import/draft', link ? { url: link } : { text: words }).then(
+    ({ recipe }) => recipe,
+    (error: Error) => {
+      // the person may still have the recipe's text to paste
+      if (error.message.startsWith('page unreadable')) return null
+      throw error
+    },
+  )
+
 const groceries = async (kit: Kit) => (await kit.app.get<{ rows: Grocery[] }>('/grocery')).rows
 const withAmount = (item: string, amount: number | null, unit: string | null) =>
   amount === null ? item : `${item} (${unit === 'pcs' || !unit ? amount : `${amount} ${unit}`})`
@@ -123,30 +137,31 @@ export const cibetti: AppActions = {
         link: text('the recipe’s address, if they sent one'),
         dictated: text('only for a voice note: the whole recipe as they said it'),
         servings: number('for how many, only if they say it'),
+        title: text('what to call it, only if they say it'),
       }),
       run: async (args, kit) => {
         const { t, asked } = kit
         const link = /^https?:\/\//i.test(str(args.link)) ? str(args.link) : asked.link
         const words = str(args.dictated) || asked.text
         if (!link && !words) return { ask: t.recipeSource }
-        const { recipe } = await kit.app
-          .send<{ recipe: Recipe | null }>('POST', '/import/draft', link ? { url: link } : { text: words })
-          // a page that can't be read may still have a recipe the person can paste
-          .catch((error: Error) => {
-            if (error.message.startsWith('page unreadable')) return { recipe: null }
-            throw error
-          })
-        if (!recipe) return { ask: t.recipeUnreadable }
+        const source = link || words
+        // an answer to "how many servings?" comes after the recipe's own text
+        const known = kit.memo as Memo | undefined
+        const memo: Memo = known && source.startsWith(known.source) ? known : { source, recipe: await recipeOf(link, words, kit) }
+        if (!memo.recipe) return { ask: t.recipeUnreadable }
         const said = num(args.servings)
-        const servings = said !== null && said > 0 ? said : recipe.servings
-        if (!servings) return { ask: t.howManyServings }
+        const servings = said !== null && said > 0 ? said : memo.recipe.servings
+        if (!servings) return { ask: t.howManyServings, memo }
+        const recipe = { ...memo.recipe, servings, title: str(args.title) || memo.recipe.title }
         return {
           offer: card('cibetti', t.newRecipe, [
             ['🍽️', recipe.title], [t.course, recipe.course], [t.servings, servings],
             [t.ingredients, recipe.ingredients.map((line) => line.item).join(', ')], [t.steps, recipe.steps.length], [t.link, link],
           ]),
           verb: 'add',
-          change: { app: 'cibetti', requests: [{ method: 'POST', path: '/cookbook', body: { recipe: { ...recipe, servings } } }], repeatable: false, about: recipe.title },
+          memo,
+          fields: [{ key: 'title', label: t.title, type: 'text' }, { key: 'servings', label: t.servings, type: 'number' }],
+          change: { app: 'cibetti', requests: [{ method: 'POST', path: '/cookbook', body: { recipe } }], repeatable: false, about: recipe.title },
         }
       },
     },

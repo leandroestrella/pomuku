@@ -1,6 +1,6 @@
 /** georgie, the library: find, add, archive, lend and take back a book. */
 import { escape } from '../telegram.ts'
-import { card, choice, date, day, list, match, num, number, object, oneOf, plain, shortDay, str, text, texts, theOne } from './common.ts'
+import { card, choice, choiceField, date, dateField, day, list, match, num, number, object, oneOf, plain, shortDay, str, text, texts, theOne } from './common.ts'
 import type { AppActions, Change, Kit, Outcome } from './types.ts'
 
 interface Book {
@@ -116,6 +116,12 @@ export const georgie: AppActions = {
               [t.languages, book.language.join(', ')], [t.theme, book.theme], [t.owner, book.owner], [t.cover, asked.photo ? t.coverFromPhoto : ''],
             ], twin ? [t.haveBook(named(twin))] : []),
             verb: 'add',
+            fields: [
+              { key: 'title', label: t.title, type: 'text' }, { key: 'author', label: t.author, type: 'text' },
+              { key: 'year', label: t.year, type: 'number' }, { key: 'publisher', label: t.publisher, type: 'text' },
+              { key: 'isbn', label: t.isbn, type: 'text' }, choiceField('language', t.languages, taxonomies.languages, { label: t.none, value: '' }),
+              choiceField('theme', t.theme, themes, { label: t.none, value: '' }), choiceField('owner', t.owner, owners),
+            ],
             change: {
               app: 'georgie',
               requests: [{ method: 'POST', path: '/books', body: book }],
@@ -145,6 +151,7 @@ export const georgie: AppActions = {
           return theBook(args, kit, (book) => !book.borrowed, (book) => ({
             offer: card('georgie', t.lendBook, [['📖', named(book)], [t.borrower, borrower], [t.since, shortDay(since, kit.language)]]),
             verb: 'change',
+            fields: [{ key: 'borrower', label: t.borrower, type: 'text' }, dateField(kit, t.since)],
             change: patch(book, { borrowed: true, borrowerName: borrower, loanDate: since }),
           }), (book) => ({ say: escape(t.alreadyOnLoan(named(book), book.borrowerName ?? '')) }))
         },
