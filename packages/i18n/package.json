@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/pomuku-i18n",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "pomuku's translations setup: i18next in english, italiano and español, with the strings every app shares",
   "license": "MIT",
   "author": "leandro estrella",

@@ -1,5 +1,16 @@
 # @lndrstrll/create-pomuku
 
+## 0.3.0
+
+### Minor Changes
+
+- 7c3143c: the built page carries a content security policy: scripts come only from the app and google's sign-in, and the page talks only to its backend. `pomukuVite` adds it by itself; an app that loads anything else (images from other sites, another api, webassembly) names it in `pomukuVite({ csp: { … } })`, or the browser refuses it. an app with its own vite config adds `contentSecurityPolicy({ … })` from `@lndrstrll/pomuku-config/csp`
+
+### Patch Changes
+
+- d57ca7f: a new app's readme points to the "deploy your own" guide, and says that a blank spreadsheet is enough: the app makes its own tabs
+  - @lndrstrll/pomuku-server@0.3.0
+
 ## 0.2.2
 
 ### Patch Changes
