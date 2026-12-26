@@ -49,7 +49,7 @@ la cáscara importa. estas apps nacieron con una hoja de google como única base
 - 📄 sincronización en los dos sentidos con una hoja de google: la app escribe en su base y la hoja se pone al día en menos de un minuto; los cambios en bloque hechos en la hoja vuelven a entrar
 - 🤖 una api rest y un endpoint mcp por app, para que un asistente o cualquier otra herramienta pueda leerla y actuar con su propio token de acceso
 - 🌍 english, italiano y español
-- 🏠 para instalar por cuenta propia: cada app es un repo público que podés clonar y correr en un hosting compartido común
+- 🏠 para instalar por cuenta propia: cada app es un repo público que puedes clonar y hacer funcionar en tus propias cuentas, gratis: [instala la tuya](docs/deploy-your-own.es.md) lo explica paso a paso
 
 ## empezar una app nueva
 
@@ -57,7 +57,7 @@ la cáscara importa. estas apps nacieron con una hoja de google como única base
 npm create @lndrstrll/pomuku mi-app
 ```
 
-crea el repo de una app nueva con todo funcionando desde el primer commit: su backend con un esquema, migraciones y pruebas, una app web sobre los paquetes compartidos, el script de sincronización de la hoja, readmes en english, italiano y español, y la configuración de una instancia dev y otra de producción en archivos que git ignora. [packages/create-app](packages/create-app/README.md) dice qué contiene.
+crea el repo de una app nueva con todo funcionando desde el primer commit: su backend con un esquema, migraciones y pruebas, una app web sobre los paquetes compartidos, el script de sincronización de la hoja, readmes en english, italiano y español, y la configuración de una instancia dev y otra de producción en archivos que git ignora. [packages/create-app](packages/create-app/README.md) dice qué contiene, e [instala la tuya](docs/deploy-your-own.es.md) cómo ponerla en línea.
 
 ## en una frase
 

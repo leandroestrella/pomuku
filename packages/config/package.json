@@ -1,6 +1,6 @@
 {
   "name": "@lndrstrll/pomuku-config",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "pomuku's presets for an app's web build: typescript, oxlint, vite and vitest",
   "license": "MIT",
   "author": "leandro estrella",
@@ -13,6 +13,8 @@
   "files": [
     "tsconfig",
     "oxlint.json",
+    "csp.js",
+    "csp.d.ts",
     "vite.js",
     "vite.d.ts",
     "vitest.js",
@@ -25,6 +27,10 @@
     "./tsconfig/app.json": "./tsconfig/app.json",
     "./tsconfig/node.json": "./tsconfig/node.json",
     "./oxlint.json": "./oxlint.json",
+    "./csp": {
+      "types": "./csp.d.ts",
+      "default": "./csp.js"
+    },
     "./vite": {
       "types": "./vite.d.ts",
       "default": "./vite.js"

@@ -103,6 +103,7 @@ decided (5 november 2026): the api stays on its `workers.dev` address (`<app>.po
 - an allowlist of people per app, as the users tab does today
 - access tokens for machines: per app, read or write, named, revocable
 - every write is recorded in history with the person or token that made it
+- the sign-in is kept in the browser's storage, so the built page carries a content security policy: only the app's own scripts and google's run, and the page can talk only to its backend and what the app names. the build writes it as a tag in the page rather than a header of the host, so it works on any static host and names the backend the build is for
 - new sign-in methods (passkeys, an emailed link) are added once, in pomuku, and reach every app on its next update
 
 ## api and mcp
@@ -134,7 +135,7 @@ every repo is public, so anyone can clone one app and run their own copy.
 
 it also holds [an example app](../examples/library), a backend and a web app, that the packages are tested against.
 
-**an app's repo** holds only what makes it itself: its schema (tables, sheet tabs, columns, ids, validation), its own endpoints, its pages, theme, mascot and words, its deploy settings with every value left blank, and a "deploy your own" readme.
+**an app's repo** holds only what makes it itself: its schema (tables, sheet tabs, columns, ids, validation), its own endpoints, its pages, theme, mascot and words, its deploy settings with every value left blank, and a readme for whoever runs their own; the steps every app shares are in [deploy your own](deploy-your-own.md).
 
 **keeping them from drifting apart:**
 
@@ -151,7 +152,7 @@ why not one repo for everything: a stranger who wants their own cibetti should b
 2. the server core, the sheet sync and the web packages, tested against the example app
 3. georgie first: the simplest schema, already public, and slow today. run both backends side by side and compare before switching; keep apps script as a fallback for a while
 4. then linkulino, cibetti and flax (done: all four apps run on pomuku since 25 december 2026, and apps script is left only with the sheets' sync menu). cibetti and flax have always been private, so each gets a secret scan of its full history before going public
-5. the new-app template and the "deploy your own" guide
+5. the new-app template and the ["deploy your own" guide](deploy-your-own.md) (done)
 
 ## still open
 

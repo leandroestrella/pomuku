@@ -57,3 +57,21 @@ describe('the summary', () => {
     expect(json).toEqual({ ok: true, items: 2, done: 2 })
   })
 })
+
+describe('a blank spreadsheet', () => {
+  it('gets its tabs from the app: Users with the first sign-in, Items with the first row', async () => {
+    const blank = await testBackend({ Sheet1: [] })
+    try {
+      const token = await blank.signIn(ADMIN)
+      await blank.syncNow()
+      expect(blank.sheet.tabs.Users).toMatchObject([['Email', 'Name', 'Language', 'Role'], [ADMIN, 'ada', '', 'admin']])
+      await blank.call('POST', '/items', { token, body: { name: 'Buy milk' } })
+      await blank.settle()
+      expect(blank.sheet.tabs.Items).toMatchObject([['ID', 'Name', 'Note', 'Done', 'Archived'], expect.arrayContaining(['buy-milk', 'Buy milk'])])
+      // nothing to complain about: no Validation tab
+      expect(Object.keys(blank.sheet.tabs).sort()).toEqual(['Items', 'Sheet1', 'Users'])
+    } finally {
+      await blank.dispose()
+    }
+  })
+})

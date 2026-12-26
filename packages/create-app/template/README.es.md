@@ -49,6 +49,11 @@ creados junto con la app:
 `server/wrangler.jsonc` queda en el repositorio con todos los valores vacíos: es
 de donde copia quien clona, y lo que leen las pruebas y `npm run build`.
 
+Los pasos de abajo son para quien ya lo hizo antes. La guía de pomuku,
+[instala la tuya](https://github.com/leandroestrella/pomuku/blob/master/docs/deploy-your-own.es.md),
+recorre cada página y cada clic, para una sola instancia, y dice qué comprobar
+después de cada paso.
+
 ### 1. Cloudflare
 
 Necesitas una cuenta de Cloudflare; basta el plan gratuito.
@@ -99,8 +104,10 @@ estático.
 
 Crea dos hojas de cálculo, una copia dev y la real, cada una con una pestaña
 `Items` (encabezados `ID`, `Name`, `Note`, `Done`, `Archived`) y una pestaña
-`Users` (`Email`, `Name`, `Language`, `Role`). Las columnas se encuentran por su
-encabezado, así que pueden ir en cualquier orden, y puede haber otras al lado.
+`Users` (`Email`, `Name`, `Language`, `Role`); en una hoja vacía las crea la app
+sola, `Users` con tu primer inicio de sesión e `Items` con el primer elemento
+guardado. Las columnas se encuentran por su encabezado, así que pueden ir en
+cualquier orden, y puede haber otras al lado.
 Después, para cada una:
 
 1. **Una cuenta de servicio.** En Google Cloud, un proyecto con la **Google
@@ -144,6 +151,12 @@ de pomuku describe las reglas de la sincronización.
 - **Las páginas:** `web/src/App.tsx`; las palabras, en English, Italiano y
   Español, en `web/src/strings.ts`; los colores en `web/src/index.css`; la
   mascota en `web/public/mascot.svg`.
+- **Lo que la página carga de otros sitios:** la página compilada lleva una content
+  security policy, así que el navegador rechaza cualquier script, imagen o petición
+  que no sea de la app, de su backend o del inicio de sesión con Google. Algo nuevo
+  se admite en `web/vite.config.ts`: `pomukuVite({ root: import.meta.dirname, csp:
+  { img: ['https:'], connect: ['https://api.example.com'] } })`. `npm run dev` no
+  tiene ninguna policy: compruébalo con `npm run build` y `npm run preview`.
 
 ## Comandos
 
