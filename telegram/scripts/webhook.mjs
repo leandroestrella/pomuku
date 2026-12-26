@@ -7,9 +7,8 @@
 //
 // Asks for the bot's token and never prints it (TELEGRAM_TOKEN in the
 // environment is used instead when it's there).
-import readline from 'node:readline'
-import { Writable } from 'node:stream'
 import { webhookSecret } from '../src/telegram.ts'
+import { ask } from './ask.mjs'
 
 const given = process.argv.slice(2)
 const flag = given.find((one) => one.startsWith('--'))
@@ -19,30 +18,7 @@ if (flag ? !['--check', '--off'].includes(flag) : !/^https:\/\/[^/]+$/.test(addr
   process.exit(1)
 }
 
-/** Asks for the token, showing a dot for each character rather than what's typed. */
-function askToken() {
-  return new Promise((resolve) => {
-    const question = 'paste the bot’s token, from BotFather, and press enter: '
-    // readline redraws the line as it's typed: its own writing goes nowhere, and the dots stand in for it
-    const prompt = readline.createInterface({ input: process.stdin, output: new Writable({ write: (_chunk, _encoding, done) => done() }), terminal: true })
-    let asking = true
-    const draw = () => asking && process.stdout.write(`\r\x1b[K${question}${'•'.repeat(Math.min(prompt.line.length, 12))}`)
-    draw()
-    process.stdin.on('keypress', draw)
-    prompt.on('SIGINT', () => {
-      process.stdout.write('\n')
-      process.exit(1)
-    })
-    prompt.question('', (answer) => {
-      asking = false
-      prompt.close()
-      process.stdout.write('\nasking telegram…\n')
-      resolve(answer.trim())
-    })
-  })
-}
-
-const token = process.env.TELEGRAM_TOKEN?.trim() || (await askToken())
+const token = process.env.TELEGRAM_TOKEN?.trim() || (await ask('paste the bot’s token, from BotFather, and press enter: ', { hidden: true }))
 
 async function telegram(method, params = {}) {
   // a failure's own words could repeat the address, and the address holds the token

@@ -54,30 +54,29 @@ console.log((await answer.json()).token)
 
 it prints the access token (`pmt_…`) once. the name is what the app's history will say. each person has their own, so that the history says who did what, and one can be let go without the others.
 
-**5. save the secrets.** each command asks for its value:
+**5. save the secrets.** the first two commands ask for their value:
 
 ```sh
 npx wrangler secret put TELEGRAM_TOKEN -c wrangler.local.jsonc
 npx wrangler secret put GEMINI_API_KEY -c wrangler.local.jsonc
-npx wrangler secret put PEOPLE -c wrangler.local.jsonc
 ```
 
-`PEOPLE` is who may use the bot, as json on one line:
-
-```json
-[{ "telegram": 123456789, "name": "ada", "language": "it", "tokens": { "georgie": "pmt_…", "linkulino": "pmt_…" } }]
-```
-
-- `telegram` is their numeric id, not the @name. to find it, do step 6 before saving this secret, have them write to the bot, and read the id in `npx wrangler tail -c wrangler.local.jsonc`
-- `name` is their name as the apps have it: it says who paid and whose book it is
-- `language` is `en`, `it` or `es`; without it the bot follows telegram's
-- `tokens` has the apps they may use
-
-**6. point telegram at it**, with the address from step 3:
+then point telegram at the bot, with the address from step 3:
 
 ```sh
 npm run webhook -- https://pomuku-telegram.<account>.workers.dev
 ```
+
+**6. say who may use it.**
+
+```sh
+npm run people
+```
+
+it asks for each person's telegram id, name, language and access tokens, checks the tokens with the apps, and saves the list as the `PEOPLE` secret. a saved list can't be read back, so it's written whole each time: keep the access tokens in a password manager if you'll add people later.
+
+- the telegram id is a number, not the @name. to find it, have the person write to the bot while `npx wrangler tail -c wrangler.local.jsonc` is running: it isn't answered yet, but their id shows there
+- the name is theirs as the apps have it: it says who paid and whose book it is
 
 write `/start` to the bot: it says what it can do.
 
