@@ -25,7 +25,8 @@ function askToken() {
     const question = 'paste the bot’s token, from BotFather, and press enter: '
     // readline redraws the line as it's typed: its own writing goes nowhere, and the dots stand in for it
     const prompt = readline.createInterface({ input: process.stdin, output: new Writable({ write: (_chunk, _encoding, done) => done() }), terminal: true })
-    const draw = () => process.stdout.write(`\r\x1b[K${question}${'•'.repeat(Math.min(prompt.line.length, 12))}`)
+    let asking = true
+    const draw = () => asking && process.stdout.write(`\r\x1b[K${question}${'•'.repeat(Math.min(prompt.line.length, 12))}`)
     draw()
     process.stdin.on('keypress', draw)
     prompt.on('SIGINT', () => {
@@ -33,7 +34,7 @@ function askToken() {
       process.exit(1)
     })
     prompt.question('', (answer) => {
-      process.stdin.off('keypress', draw)
+      asking = false
       prompt.close()
       process.stdout.write('\nasking telegram…\n')
       resolve(answer.trim())
